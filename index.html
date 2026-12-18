@@ -144,6 +144,7 @@ h1,h2,h3{margin:0;font-weight:700}
   grid-template-columns:minmax(0,1.18fr) minmax(360px,.82fr);
   overflow:hidden;
 }
+.pc-add{display:none}
 .panel{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
   box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;overflow:hidden;
@@ -182,10 +183,10 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 
 .month-grid{
   display:grid;grid-template-columns:repeat(7,1fr);gap:2px;
-  padding:0 12px 12px;flex:1;grid-auto-rows:minmax(78px,1fr);
+  padding:0 12px 12px;flex:1;grid-auto-rows:minmax(84px,auto);align-content:stretch;
 }
-/* 주간 보기: 한 줄 7칸을 넉넉하게 */
-.month-grid.week{grid-auto-rows:minmax(160px,1fr);gap:3px}
+/* 주간 보기(모바일 7일 띠): 한 줄 7칸을 넉넉하게 */
+.month-grid.week{grid-auto-rows:minmax(160px,auto);gap:3px}
 .month-grid.week .cell{padding:6px 5px 5px;gap:3px}
 .month-grid.week .cell-top{min-height:24px}
 .month-grid.week .dnum{min-width:24px;height:24px;font-size:13.5px}
@@ -219,12 +220,19 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 }
 .chips{display:flex;flex-direction:column;gap:2px;min-width:0}
 .chip{
-  display:flex;align-items:center;gap:3px;min-width:0;
-  padding:2px 4px;border-radius:5px;font-size:10.5px;font-weight:600;
-  line-height:1.25;letter-spacing:-.2px;cursor:pointer;
+  display:flex;align-items:center;gap:0;min-width:0;background:transparent;
+  padding:1px 2px;border-radius:4px;font-size:11px;font-weight:700;
+  line-height:1.25;letter-spacing:-.4px;cursor:pointer;
 }
-.chip .dot{width:5px;height:5px;border-radius:50%;flex:none;display:block}
-.chip .ct{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* 점(·) 없이 글자만 — 이름이 최대한 다 보이게, 말줄임 점점점 없음 */
+.chip .dot{display:none}
+.chip .ct{white-space:nowrap;overflow:hidden;min-width:0}
+/* 종일 일정: 카테고리 색으로 배경을 꽉 채워 시간 일정과 구분 */
+.chip.allday{
+  background:var(--chip-fill,#4A8DF0);color:#fff;font-weight:700;
+  border-radius:4px;padding:2px 3px;
+}
+.chip.allday .ct{color:#fff}
 .chip:hover{filter:brightness(.96)}
 .more{font-size:9.5px;font-weight:700;color:var(--fg-mute);padding-left:3px}
 .cell-date{position:absolute;inset:0;pointer-events:none}
@@ -440,6 +448,14 @@ input.qa-input::placeholder{color:var(--fg-mute);font-size:12.5px}
 }
 .qa-go:hover{filter:brightness(1.05)}
 .qa-go:active{transform:scale(.97)}
+.qa-plus{
+  flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:1px solid var(--accent);
+  background:var(--accent);color:var(--accent-ink);font-size:20px;font-weight:700;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;
+  transition:filter .14s,transform .1s;
+}
+.qa-plus:hover{filter:brightness(1.05)}
+.qa-plus:active{transform:scale(.97)}
 .qa-hint{
   margin:0;padding:8px 16px;flex:none;font-size:11.5px;line-height:1.55;
   color:var(--fg-soft);background:var(--panel-sink);border-bottom:1px solid var(--line-soft);
@@ -485,11 +501,32 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .cal-panel{overflow:visible}
   .day-panel{scroll-margin-top:70px}
   .tl-scroll{max-height:min(70dvh,620px)}
-  .month-grid{grid-auto-rows:minmax(66px,auto)}
+  .month-grid{grid-auto-rows:minmax(80px,auto)}
   .month-grid.week{grid-auto-rows:minmax(146px,auto)}
   .cal-head{position:static}
   .fab{display:flex}
   .topbar{position:sticky;top:0}
+}
+/* ===== 모바일(≤900px): 달력 + 마이크 바를 한 화면에 ===== */
+@media (max-width:900px){
+  html,body{height:100%;overflow:hidden}
+  body{overflow:hidden}
+  .app{height:100vh;height:100dvh;max-height:100dvh;min-height:0;overflow:hidden}
+  .layout{
+    display:flex;flex-direction:column;gap:8px;overflow:hidden;min-height:0;flex:1;
+    padding:8px 10px calc(56px + env(safe-area-inset-bottom));
+  }
+  .cal-panel{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .cal-head{flex:none}
+  .month-grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .day-panel{flex:none;min-height:0;overflow:visible;background:transparent;border:0;box-shadow:none;border-radius:0}
+  .day-head,.allday,.tl-scroll,.empty-hint{display:none!important}
+  .quickadd{
+    border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);
+    padding:8px 10px;
+  }
+  .qa-hint{border:0;border-radius:14px}
+  .fab{display:none}
 }
 @media (max-width:700px){
   .topbar{grid-template-columns:1fr auto;gap:8px;padding:9px 12px}
@@ -499,25 +536,24 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .btn.today{padding:7px 12px;font-size:12.5px}
   .icon-btn{width:36px;height:36px;border-radius:11px}
   .btn{font-size:13px;padding:8px 12px}
-  .month-grid{gap:1px;padding:0 6px 8px}
+  .month-grid{gap:1px;padding:0 6px 8px;grid-auto-rows:minmax(92px,auto)}
   .month-grid.week{gap:2px;grid-auto-rows:minmax(132px,auto)}
   .month-grid.week .chip{font-size:10px;padding:2px 3px;gap:0;align-items:flex-start}
   .month-grid.week .chip .dot{display:none}
   .month-grid.week .chip .rep{display:none}
-  .month-grid.week .chip .ct{
-    white-space:normal;line-height:1.2;max-height:2.4em;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-  }
+  .month-grid.week .chip .ct{white-space:normal;line-height:1.2}
   .month-grid.week .dnum{min-width:21px;height:21px;font-size:12.5px}
   .view-bar{padding:8px 6px 0}
   .seg-btn{padding:5px 11px;font-size:12px}
   .weekdays{padding:8px 6px 3px;gap:1px}
-  .cell{padding:4px 3px 3px;border-radius:8px}
+  .cell{padding:3px 1px 4px;border-radius:8px;gap:1px}
   .cell-top{min-height:20px;gap:2px}
   .dnum{min-width:20px;height:20px;font-size:12px}
   .hn{font-size:8.5px}
-  .chip{font-size:9.5px;padding:2px 3px;border-radius:4px;gap:2px}
-  .chip .dot{width:4px;height:4px}
+  .chips{gap:1px}
+  .chip{font-size:10px;padding:1px 2px;border-radius:4px;gap:0;letter-spacing:-.4px;line-height:1.25}
+  .chip.allday{padding:2px 3px;border-radius:4px;font-weight:700}
+  .chip .dot{display:none}
   .more{font-size:9px}
   .day-title{font-size:17px}
   .sheet{max-width:100%}
@@ -541,6 +577,66 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .sheet{border-radius:22px;border-bottom:1px solid var(--line)}
   .sheet-bar{display:none}
 }
+/* ===== PC(≥901px): 달력만 꽉 차게 + 주간 시간표 ===== */
+@media (min-width:901px){
+  html,body{height:100%;overflow:hidden}
+  body{overflow:hidden}
+  .app{height:100vh;height:100dvh;max-height:100dvh;overflow:hidden}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;padding:14px 18px 16px;gap:0}
+  .day-panel{display:none!important}
+  .fab{display:none}
+  .pc-add{display:inline-flex}
+  .cal-panel{overflow-y:auto}
+  .cal-head{position:sticky;top:0}
+  .cal-panel.pc-week{overflow:hidden;display:flex;flex-direction:column}
+  .cal-panel.pc-week .weekdays{display:none}
+  .cal-panel.pc-week .cal-head{position:static}
+  .month-grid[data-pc="1"]{
+    display:flex;flex-direction:column;flex:1;min-height:0;padding:0;gap:0;overflow:hidden;
+    grid-auto-rows:auto;align-content:normal;
+  }
+  .pc-week{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .pc-week-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--panel)}
+  .pc-week-grid{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));min-width:0}
+  .pc-week-axis{display:flex;flex-direction:column;min-height:0}
+  .pc-axis-head{height:46px;position:sticky;top:0;z-index:7;background:var(--panel);border-bottom:1px solid var(--line)}
+  .pc-axis-ad{height:40px;position:sticky;top:46px;z-index:7;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:10.5px;font-weight:700;color:var(--fg-mute)}
+  .pc-axis-hours{position:relative;height:calc(24 * var(--hour-h))}
+  .pc-hl{position:absolute;right:8px;transform:translateY(-50%);font-size:10px;font-weight:600;color:var(--fg-mute);font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+  .month-grid[data-pc="1"] .pc-day{
+    padding:0;border:0;border-left:1px solid var(--line-soft);border-radius:0;gap:0;overflow:visible;
+    background:transparent;display:flex;flex-direction:column;min-width:0;
+  }
+  .month-grid[data-pc="1"] .pc-day:hover{background:transparent}
+  .month-grid[data-pc="1"] .pc-day.selected{background:transparent;border-color:transparent}
+  .month-grid[data-pc="1"] .pc-day-head{
+    height:46px;min-height:0;box-sizing:border-box;padding:0 8px;position:sticky;top:0;z-index:8;
+    background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:5px;
+  }
+  .pc-dow{font-size:11.5px;font-weight:700;color:var(--fg-soft)}
+  .pc-day.sun .pc-dow{color:var(--sun)}
+  .pc-day.sat .pc-dow{color:var(--sat)}
+  .pc-day .hn{font-size:10px}
+  .pc-ad{
+    height:40px;box-sizing:border-box;padding:3px 4px;position:sticky;top:46px;z-index:7;
+    background:var(--panel);border-bottom:1px solid var(--line);
+    display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;
+  }
+  .pc-ad .chip{width:100%;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:700;flex:none}
+  .pc-day-body{
+    position:relative;height:calc(24 * var(--hour-h));cursor:copy;
+    background-image:repeating-linear-gradient(to bottom,var(--line-soft) 0,var(--line-soft) 1px,transparent 1px,transparent var(--hour-h));
+  }
+  .pc-day-body .chip{
+    position:absolute;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+    gap:1px;padding:3px 5px 2px 6px;border-radius:7px;overflow:hidden;box-shadow:none;cursor:pointer;
+    letter-spacing:-.25px;line-height:1.22;background:transparent;
+  }
+  .pc-day-body .chip:hover{filter:saturate(1.05);box-shadow:none}
+  .pc-day-body .chip .ct{font-size:12px;font-weight:750;white-space:normal;word-break:keep-all;overflow:hidden;display:block}
+  .pc-ev-time{font-size:10px;font-weight:600;color:var(--fg-soft);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+  .pc-day-body .chip .rep{font-size:9px;opacity:.8}
+}
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
@@ -558,6 +654,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     </div>
     <div class="tools">
       <span class="sync-badge" id="syncBadge"><i></i><span id="syncBadgeText">로컬</span></span>
+      <button class="btn primary pc-add" id="pcAddBtn" title="일정 추가 (N)">＋ 일정</button>
       <button class="icon-btn" id="themeBtn" aria-label="테마 변경" title="테마: 자동">🌗</button>
       <button class="btn ghost" id="settingsBtn" aria-label="동기화 설정" title="동기화 설정"><span class="ico">⚙️</span><span class="lbl">동기화</span></button>
     </div>
@@ -593,6 +690,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
         </button>
         <input type="text" class="qa-input" id="qaInput" lang="ko" placeholder="예: 오후 3시 김대원 씨 일정" aria-label="말이나 글로 일정 추가" enterkeyhint="done">
         <button type="button" class="qa-go" id="qaGo" aria-label="일정 추가">추가</button>
+        <button type="button" class="qa-plus" id="qaPlusBtn" aria-label="일정 추가" title="일정 추가">＋</button>
       </div>
       <p class="qa-hint" id="qaHint" role="status" aria-live="polite" hidden></p>
       <div class="allday" id="allDay" hidden></div>
@@ -1155,6 +1253,7 @@ function catStyle(id){
     bg: rgba(c.hex, dark ? 0.22 : 0.13),
     bgSoft: rgba(c.hex, dark ? 0.3 : 0.2),
     ink: shade(c.hex, dark ? 0.55 : -0.22),
+    chipInk: shade(c.hex, dark ? 0.32 : -0.28),
     border: rgba(c.hex, dark ? 0.55 : 0.35)
   };
 }
@@ -1405,8 +1504,14 @@ function chipHTML(ev){
   var label = eventLabel(ev);
   var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
   var rep = ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '';
-  return '<div class="chip" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.bg + ';color:' + s.ink + '">' +
-           '<i class="dot" style="background:' + s.hex + '"></i>' +
+  /* 종일 일정은 카테고리 색으로 배경을 꽉 채우고, 시간 일정은 점 없이 글자만 */
+  if(ev.allDay){
+    return '<div class="chip allday" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.hex + ';color:#fff">' +
+             '<span class="ct">' + esc(label) + '</span>' +
+             rep +
+           '</div>';
+  }
+  return '<div class="chip" data-eid="' + ev.id + '"' + odate + ' style="color:' + s.chipInk + '">' +
            '<span class="ct">' + esc(label) + '</span>' +
            rep +
          '</div>';
@@ -1451,9 +1556,10 @@ function renderMonth(){
   var grid = $('monthGrid');
   var cells = buildGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[cells.length - 1]));
-  var narrow = window.innerWidth < 760;
-  var maxChips = narrow ? 2 : 3;
+  /* 월간은 +N으로 숨기지 않고 그날 일정을 모두 보여준다 (점점점·더보기 없음) */
+  var maxChips = 9999;
   grid.className = 'month-grid';
+  grid.setAttribute('data-pc', '0');
   grid.setAttribute('role', 'grid');
   grid.setAttribute('aria-label', '월간 일정');
   grid.innerHTML = cells.map(function(d){
@@ -1463,13 +1569,17 @@ function renderMonth(){
   $('monthLabel').textContent = state.y + '년 ' + (state.m + 1) + '월';
   $('monthLabel').setAttribute('aria-label', '표시 중인 달: ' + state.y + '년 ' + (state.m + 1) + '월');
 }
+/* PC(≥901px)에서는 7열 시간표 주간 보기, 좁은 화면에서는 7일 띠 + 하루 타임라인 */
+function isPc(){ return window.innerWidth >= 901; }
 function renderWeek(){
+  if(isPc()){ renderPcWeek(); return; }
   var grid = $('monthGrid');
   var cells = buildWeekGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[6]));
   var narrow = window.innerWidth < 760;
   var maxChips = narrow ? 6 : 9;      /* 주간은 칸이 넉넉해 잘리지 않게 */
   grid.className = 'month-grid week';
+  grid.setAttribute('data-pc', '0');
   grid.setAttribute('role', 'grid');
   grid.setAttribute('aria-label', '주간 일정');
   grid.innerHTML = cells.map(function(d){
@@ -1478,6 +1588,92 @@ function renderWeek(){
   var full = weekRangeLabel(cells);
   $('monthLabel').textContent = window.innerWidth < 700 ? weekRangeLabelShort(cells) : full;
   $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
+}
+/* PC 주간: 7열 24시간 시간표 (날짜 머리글 + 종일 줄 + 시간 눈금 + 시간 카드) */
+function renderPcWeek(){
+  var grid = $('monthGrid');
+  var cells = buildWeekGrid();
+  var byDate = groupByDate(ymd(cells[0]), ymd(cells[6]));
+  grid.className = 'month-grid week';
+  grid.setAttribute('data-pc', '1');
+  grid.setAttribute('role', 'grid');
+  grid.setAttribute('aria-label', '주간 시간표');
+
+  var axis = '';
+  for(var h = 0; h < 24; h++){
+    axis += '<div class="pc-hl" style="top:' + (h * HOUR_H) + 'px">' + esc(fmtTime(hhmm(h * 60))) + '</div>';
+  }
+
+  var cols = cells.map(function(d){
+    var key = ymd(d);
+    var list = byDate[key] || [];
+    var hol = HOLIDAYS[key] || '';
+    var dow = d.getDay();
+    var cls = ['cell', 'pc-day'];
+    if(key === state.sel) cls.push('selected');
+    if(key === TODAY) cls.push('today');
+    if(hol) cls.push('holiday');
+    if(dow === 0 || hol) cls.push('sun');
+    else if(dow === 6) cls.push('sat');
+
+    var allDay = list.filter(function(e){ return e.allDay; });
+    var timed = list.filter(function(e){ return !e.allDay; });
+    var adHtml = allDay.map(chipHTML).join('');
+
+    var items = timed.map(function(e){
+      var s = mins(e.start), dur = durationMin(e);
+      return { id: e.id, ev: e, _s: s, _e: Math.min(24*60, s + Math.max(15, dur)), col: 0, cols: 1 };
+    });
+    var packed = packEvents(items);
+    var evHtml = packed.map(function(it){
+      var ev = it.ev, cs = catStyle(ev.color);
+      var top = it._s / 60 * HOUR_H;
+      var height = Math.max(22, (it._e - it._s) / 60 * HOUR_H - 2);
+      var leftPct = 100 * it.col / it.cols;
+      var widthPct = 100 / it.cols;
+      var label = eventLabel(ev);
+      var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
+      var range = timeRange(ev.start, ev.end);
+      var meta = (height >= 34 ? '<span class="pc-ev-time">' + esc(range) + '</span>' : '') +
+                 (ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '');
+      return '<div class="chip" data-pc-ev="1" data-eid="' + ev.id + '"' + odate + ' style="' +
+        'top:' + top + 'px;height:' + height + 'px;' +
+        'left:calc(' + leftPct + '% + 3px);width:calc(' + widthPct + '% - 6px);' +
+        'background:' + cs.bg + ';border-left:4px solid ' + cs.hex + ';color:' + cs.ink + '">' +
+        '<span class="ct">' + esc(label) + '</span>' + meta +
+        '</div>';
+    }).join('');
+
+    return '<div class="' + cls.join(' ') + '" data-date="' + key + '" role="gridcell" tabindex="0"' +
+      ' aria-label="' + d.getFullYear() + '년 ' + (d.getMonth()+1) + '월 ' + d.getDate() + '일' + (hol ? ' ' + esc(hol) : '') + '">' +
+      '<div class="cell-top pc-day-head"><span class="dnum">' + d.getDate() + '</span>' +
+        '<span class="pc-dow">' + DOW[dow] + '</span>' +
+        (hol ? '<span class="hn">' + esc(hol) + '</span>' : '') +
+      '</div>' +
+      '<div class="pc-ad">' + adHtml + '</div>' +
+      '<div class="pc-day-body" data-pc-date="' + key + '">' + evHtml + '</div>' +
+    '</div>';
+  }).join('');
+
+  grid.innerHTML = '<div class="pc-week">' +
+    '<div class="pc-week-scroll" id="pcWeekScroll">' +
+      '<div class="pc-week-grid">' +
+        '<div class="pc-week-axis" aria-hidden="true">' +
+          '<div class="pc-axis-head"></div>' +
+          '<div class="pc-axis-ad">종일</div>' +
+          '<div class="pc-axis-hours">' + axis + '</div>' +
+        '</div>' + cols +
+      '</div>' +
+    '</div>' +
+  '</div>';
+
+  var full = weekRangeLabel(cells);
+  $('monthLabel').textContent = full;
+  $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
+
+  /* 아침 8시 근처가 보이게 스크롤 */
+  var sc = $('pcWeekScroll');
+  if(sc) sc.scrollTop = 8 * HOUR_H;
 }
 
 /* =====================================================================
@@ -1636,7 +1832,7 @@ function selectDate(dateStr, opt){
   state.m = d.getMonth();
   renderAll();
   if(!opt || !opt.noScroll){
-    if(window.innerWidth <= 1000 && opt && opt.fromGrid){
+    if(window.innerWidth <= 900 && opt && opt.fromGrid){
       var dp = $('dayPanel');
       if(dp && dp.scrollIntoView) dp.scrollIntoView({ behavior:'smooth', block:'start' });
     }
@@ -1662,7 +1858,10 @@ function syncViewUI(){
   if(pb){ pb.title = wk ? '이전 주 (←)' : '이전 달 (←)'; pb.setAttribute('aria-label', wk ? '이전 주' : '이전 달'); }
   if(nb){ nb.title = wk ? '다음 주 (→)' : '다음 달 (→)'; nb.setAttribute('aria-label', wk ? '다음 주' : '다음 달'); }
   var panel = $('calPanel');
-  if(panel) panel.setAttribute('aria-label', wk ? '주간 달력' : '월간 달력');
+  if(panel){
+    panel.setAttribute('aria-label', wk ? '주간 달력' : '월간 달력');
+    panel.classList.toggle('pc-week', wk && isPc());
+  }
 }
 /* 주간: 7일씩 이동 */
 function moveDays(n){
@@ -3128,6 +3327,8 @@ function bind(){
   $('settingsBtn').addEventListener('click', openSyncSheet);
   $('addBtn').addEventListener('click', function(){ openEditor(null); });
   $('fab').addEventListener('click', function(){ openEditor(null); });
+  $('pcAddBtn').addEventListener('click', function(){ openEditor(null, { date: state.sel }); });
+  $('qaPlusBtn').addEventListener('click', function(){ openEditor(null, { date: state.sel }); });
 
   /* 시트 닫기 */
   document.addEventListener('click', function(e){
@@ -3159,7 +3360,10 @@ function bind(){
     }
     var cell = e.target.closest('.cell');
     if(cell){
-      selectDate(cell.getAttribute('data-date'), { fromGrid: true });
+      var cdate = cell.getAttribute('data-date');
+      selectDate(cdate, { fromGrid: true });
+      /* PC 월간: 날짜를 누르면 그 날짜로 일정 추가 시트를 바로 연다 */
+      if(state.view === 'month' && isPc() && isDateStr(cdate)) openEditor(null, { date: cdate });
       return;
     }
   });
@@ -3169,6 +3373,22 @@ function bind(){
   $('qaGo').addEventListener('click', function(){ submitQuickAdd($('qaInput').value); });
   $('qaInput').addEventListener('keydown', function(e){
     if(e.key === 'Enter'){ e.preventDefault(); submitQuickAdd(this.value); }
+  });
+
+  /* PC 주간 시간표: 빈 시간 칸 클릭 → 그 날짜·시각으로 일정 추가 */
+  $('monthGrid').addEventListener('click', function(e){
+    var t = e.target;
+    var slot = t && t.closest ? t.closest('.pc-day-body') : null;
+    if(!slot) return;
+    if(t.closest('[data-eid]')) return;
+    var pdate = slot.getAttribute('data-pc-date');
+    if(!isDateStr(pdate)) return;
+    var rect = slot.getBoundingClientRect ? slot.getBoundingClientRect() : { top: 0 };
+    var y = (Number(e.clientY) || 0) - (Number(rect.top) || 0);
+    var total = Math.round((y / HOUR_H) * 60 / 30) * 30;
+    total = Math.max(0, Math.min(23 * 60, total));
+    if(e.stopPropagation) e.stopPropagation();
+    openEditor(null, { date: pdate, start: hhmm(total), end: hhmm(total + 60) });
   });
 
   /* 달력 키보드 */
@@ -3335,11 +3555,11 @@ function bind(){
     if(Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6){ stepView(dx > 0 ? -1 : 1); }
   }, { passive: true });
 
-  /* 크기 변경 시 칩 개수 재계산 */
+  /* 크기 변경 시 칩 개수·PC/모바일 보기 재계산 */
   var rt = null;
   window.addEventListener('resize', function(){
     clearTimeout(rt);
-    rt = setTimeout(function(){ renderGrid(); }, 180);
+    rt = setTimeout(function(){ renderAll(); }, 180);
   });
 
   /* 다크모드 자동 감지 */
