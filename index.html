@@ -308,7 +308,7 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
   width:100%;max-width:540px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;
   background:var(--panel);border-radius:22px 22px 0 0;box-shadow:var(--shadow-lg);
   transform:translateY(22px);transition:transform .24s cubic-bezier(.22,.9,.3,1);
-  padding-bottom:calc(14px + env(safe-area-inset-bottom));
+  padding-bottom:calc(68px + env(safe-area-inset-bottom));
   border:1px solid var(--line);border-bottom:none;
 }
 .sheet-wrap.open .sheet{transform:none}
@@ -400,7 +400,7 @@ html[data-theme="dark"] #toastAct{color:#8a3a24}
 
 /* FAB */
 .fab{
-  position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;
+  position:fixed;right:18px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:40;
   width:56px;height:56px;border-radius:50%;border:none;display:none;align-items:center;justify-content:center;
   background:var(--accent);color:var(--accent-ink);font-size:26px;line-height:1;
   box-shadow:0 12px 26px -10px var(--accent),0 2px 6px rgba(0,0,0,.12);
@@ -757,7 +757,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     <p class="confirm-msg" id="confirmMsg"></p>
     <div class="confirm-actions">
       <button type="button" class="btn ghost" id="confirmCancel">취소</button>
-      <button type="button" class="btn danger" id="confirmOk">삭제</button>
+      <button type="button" class="btn primary" id="confirmOk">확인</button>
     </div>
   </div>
 </div>
@@ -1199,6 +1199,84 @@ function occursOn(ev, dateStr){
   }
   return false;
 }
+/* 같은 날 두 일정이 시간상 겹치는가 (종일이면 항상 겹침 · 15:00–16:00과 16:00–17:00은 안 겹침) */
+function scheduleOverlap(a, b){
+  if(a.allDay || b.allDay) return true;
+  return mins(a.start) < mins(b.end) && mins(a.end) > mins(b.start);
+}
+/* 새 일정(candidateEv)과 시간이 겹치는 기존 일정 회차를 날짜순으로 모은다.
+   excludeIds: 수정 중인 자기 자신(반복 원본·override 포함)을 빼기 위한 id 목록
+   결과 배열에는 count(총 겹침 수)와 first(가장 이른 겹침)가 함께 붙는다. */
+function findScheduleConflicts(candidateEv, excludeIds){
+  var list = [];
+  if(!candidateEv || !isDateStr(candidateEv.date)){ list.count = 0; list.first = null; return list; }
+  var ex = {};
+  if(typeof excludeIds === 'string') excludeIds = [excludeIds];
+  (Array.isArray(excludeIds) ? excludeIds : []).forEach(function(id){ if(id) ex[id] = 1; });
+  function isExcluded(e){
+    if(ex[e.id]) return true;
+    if(e.recurrenceId && ex[e.recurrenceId]) return true;
+    return false;
+  }
+  function checkDate(d){
+    for(var j = 0; j < state.events.length; j++){
+      var e = state.events[j];
+      if(e.deleted || isExcluded(e)) continue;
+      if(e.recurrenceId){
+        var owner = findEvent(e.recurrenceId);
+        if(owner && owner.deleted) continue;   /* 원본 반복이 지워진 override는 화면에도 안 보임 */
+      }
+      if(!occursOn(e, d)) continue;
+      if(!scheduleOverlap(candidateEv, e)) continue;
+      list.push({
+        date: d,
+        weekday: DOW[parseYMD(d).getDay()],
+        id: e.id,
+        title: e.title,
+        start: e.start,
+        end: e.end,
+        allDay: !!e.allDay
+      });
+    }
+  }
+  if(!candidateEv.recurrence){
+    checkDate(candidateEv.date);
+  }else{
+    /* 반복 후보: 시작일부터 365일 뒤까지(또는 until까지), 규칙상 일정이 있는 날만 확인.
+       후보 자신의 override 때문에 occursOn이 날짜를 건너뛰지 않도록 id만 바꾼 사본으로 규칙을 본다. */
+    var probe = Object.assign({}, candidateEv, { id: '\u0000conflict-probe' });
+    var limit = candidateEv.recurrence.until || '';
+    for(var i = 0; i <= 365; i++){
+      var d = addDaysStr(candidateEv.date, i);
+      if(limit && d > limit) break;
+      if(occursOn(probe, d)) checkDate(d);
+    }
+  }
+  list.sort(function(a, b){
+    if(a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if(a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    var m = mins(a.start) - mins(b.start);
+    if(m) return m;
+    return mins(a.end) - mins(b.end);
+  });
+  list.count = list.length;
+  list.first = list.length ? list[0] : null;
+  return list;
+}
+function conflictDateLabel(dateStr){
+  var d = parseYMD(dateStr);
+  return (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + DOW[d.getDay()] + ')';
+}
+/* 겹침 안내 문구: "6월 30일(수) 4시에 이미 '○○○' 일정이 있어요." (+ 외 N건) */
+function conflictMessage(conflicts){
+  if(!conflicts || !conflicts.length) return '';
+  var first = conflicts[0];
+  var when = first.allDay ? '종일' : fmtTime(first.start);
+  var title = first.title || (first.allDay ? '종일' : fmtTime(first.start));
+  var msg = conflictDateLabel(first.date) + ' ' + when + "에 이미 '" + title + "' 일정이 있어요.";
+  if(conflicts.length > 1) msg += '\n외 ' + (conflicts.length - 1) + '건의 일정과 시간이 겹쳐요.';
+  return msg;
+}
 /* 반복 일정의 한 회차를 화면용 객체로 */
 function occurrenceOf(ev, dateStr){
   var copy = {};
@@ -1322,8 +1400,9 @@ function chipHTML(ev){
   var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
   var rep = ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '';
   return '<div class="chip" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.bg + ';color:' + s.ink + '">' +
-           '<i class="dot" style="background:' + s.hex + '"></i>' + rep +
+           '<i class="dot" style="background:' + s.hex + '"></i>' +
            '<span class="ct">' + esc(label) + '</span>' +
+           rep +
          '</div>';
 }
 /* 하루 칸 하나 — 월간·주간이 같은 규칙을 쓴다 */
@@ -1447,7 +1526,7 @@ function renderDay(){
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
       var rep = ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '';
       return '<button type="button" class="achip" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.bgSoft + ';color:' + s.ink + '">' +
-        '<i class="dot" style="background:' + s.hex + '"></i>' + rep + '<span>' + esc(label) + '</span></button>';
+        '<i class="dot" style="background:' + s.hex + '"></i>' + '<span>' + esc(label) + '</span>' + rep + '</button>';
     }).join('');
   }else{
     adBox.hidden = true;
@@ -1901,34 +1980,49 @@ function submitForm(e){
   if(state.seriesId && state.scope === 'one'){
     var origDate = isDateStr(state.occDate) ? state.occDate : date;
     var occDate = date;
-    if(occDate !== origDate){
-      /* 이 회차를 다른 날로 옮기면 원래 날짜는 반복에서 뺀다 */
-      var movedFrom = origDate;
-      var oldOv = findOverride(state.seriesId, origDate);
-      state.events = state.events.map(function(x){
-        if(x.id === state.seriesId){
-          var ex = (x.exdates || []).slice();
-          if(ex.indexOf(movedFrom) < 0) ex.push(movedFrom);
-          return Object.assign({}, x, { exdates: ex.sort(), updatedAt: stamp });
-        }
-        if(oldOv && x.id === oldOv.id) return Object.assign({}, x, { deleted: true, updatedAt: stamp });
-        return x;
-      });
-    }
-    var ov = findOverride(state.seriesId, occDate);
-    var oid = ov ? ov.id : uid();
-    replaceEvent(normalizeEvent({
-      id: oid, date: occDate,
+    var oldOvAtOrig = findOverride(state.seriesId, origDate);
+    var ovAtTarget = findOverride(state.seriesId, occDate);
+    var ovId = ovAtTarget ? ovAtTarget.id : uid();
+    var ovEv = normalizeEvent({
+      id: ovId, date: occDate,
       start: allDay ? '00:00' : start, end: allDay ? '23:59' : end,
       allDay: allDay, color: color, title: title, memo: memo, autoTitle: autoTitle,
       recurrence: null, exdates: [], recurrenceId: state.seriesId,
       deleted: false, updatedAt: stamp
-    }));
-    saveEvents();
-    closeSheet('editorWrap');
-    selectAfterSave(occDate);
-    toast('이 날짜만 바꿨어요 · 반복은 그대로');
-    autoSync();
+    });
+    var ovExclude = [state.seriesId];
+    if(oldOvAtOrig) ovExclude.push(oldOvAtOrig.id);
+    if(ovAtTarget) ovExclude.push(ovAtTarget.id);
+    if(state.editing && ovExclude.indexOf(state.editing) < 0) ovExclude.push(state.editing);
+
+    var commitOverride = function(){
+      var stamp2 = Date.now();
+      if(occDate !== origDate){
+        /* 이 회차를 다른 날로 옮기면 원래 날짜는 반복에서 뺀다 */
+        var movedFrom = origDate;
+        var oldOv = findOverride(state.seriesId, origDate);
+        state.events = state.events.map(function(x){
+          if(x.id === state.seriesId){
+            var ex = (x.exdates || []).slice();
+            if(ex.indexOf(movedFrom) < 0) ex.push(movedFrom);
+            return Object.assign({}, x, { exdates: ex.sort(), updatedAt: stamp2 });
+          }
+          if(oldOv && x.id === oldOv.id) return Object.assign({}, x, { deleted: true, updatedAt: stamp2 });
+          return x;
+        });
+      }
+      var curOv = findOverride(state.seriesId, occDate);
+      var finalId = curOv ? curOv.id : ovId;
+      replaceEvent(normalizeEvent(Object.assign({}, ovEv, { id: finalId, updatedAt: stamp2 })));
+      saveEvents();
+      closeSheet('editorWrap');
+      selectAfterSave(occDate);
+      toast('이 날짜만 바꿨어요 · 반복은 그대로');
+      autoSync();
+    };
+
+    if(hasConflictPrompt(ovEv, ovExclude, commitOverride)) return;
+    commitOverride();
     return;
   }
 
@@ -1959,22 +2053,44 @@ function submitForm(e){
     updatedAt: stamp
   });
 
-  var isNew = replaceEvent(ev);
-  saveEvents();
-  closeSheet('editorWrap');
-  selectAfterSave(ev.date);
-  toast(isNew ? '일정을 저장했어요' : '일정을 수정했어요');
-  autoSync();
+  /* 수정 중이면 자기 자신(과 자기 반복 시리즈·override)은 겹침에서 뺀다 */
+  var exclude = [id];
+  if(state.editing && exclude.indexOf(state.editing) < 0) exclude.push(state.editing);
+  if(state.seriesId && exclude.indexOf(state.seriesId) < 0) exclude.push(state.seriesId);
+  if(prev && prev.recurrenceId && exclude.indexOf(prev.recurrenceId) < 0) exclude.push(prev.recurrenceId);
+
+  var commitEvent = function(){
+    var isNew = replaceEvent(ev);
+    saveEvents();
+    closeSheet('editorWrap');
+    selectAfterSave(ev.date);
+    toast(isNew ? '일정을 저장했어요' : '일정을 수정했어요');
+    autoSync();
+  };
+
+  if(hasConflictPrompt(ev, exclude, commitEvent)) return;
+  commitEvent();
+}
+
+/* 겹침이 있으면 확인 모달을 띄우고 true. 없으면 false (바로 저장 진행) */
+function hasConflictPrompt(candidateEv, excludeIds, onOk){
+  var conflicts = findScheduleConflicts(candidateEv, excludeIds);
+  if(!conflicts.length) return false;
+  askConfirm(conflictMessage(conflicts), '그래도 추가', onOk, 'primary');
+  return true;
 }
 
 var confirmOkHandler = null;
-function askConfirm(msg, okLabel, onOk){
+/* kind: 'danger'면 삭제용 빨간 버튼(.btn.danger), 그 외에는 기본 강조 버튼(.btn.primary) */
+function askConfirm(msg, okLabel, onOk, kind){
   var wrap = $('confirmWrap');
   var msgEl = $('confirmMsg');
   var okBtn = $('confirmOk');
   if(!wrap || !msgEl || !okBtn){ onOk(); return; }
   msgEl.textContent = msg;
-  okBtn.textContent = okLabel || '삭제';
+  okBtn.textContent = okLabel || (kind === 'danger' ? '삭제' : '확인');
+  okBtn.classList.remove('primary', 'danger');
+  okBtn.classList.add(kind === 'danger' ? 'danger' : 'primary');
   confirmOkHandler = onOk;
   openSheet('confirmWrap');
 }
@@ -2039,22 +2155,22 @@ function deleteEditing(){
 
   /* 1) 반복 일정의 한 날짜만 빼기 */
   if(state.seriesId && state.scope === 'one'){
-    askConfirm('이 날짜의 일정만 뺄까요?\n반복은 계속됩니다.', '빼기', runDeleteOne);
+    askConfirm('이 날짜의 일정만 뺄까요?\n반복은 계속됩니다.', '빼기', runDeleteOne, 'danger');
     return;
   }
 
   /* 2) 반복 일정 전체 삭제 */
   if(ev.recurrence){
-    askConfirm('반복 일정을 모두 삭제할까요? 되돌릴 수 없어요.', '모두 삭제', runDeleteSeries);
+    askConfirm('반복 일정을 모두 삭제할까요? 되돌릴 수 없어요.', '모두 삭제', runDeleteSeries, 'danger');
     return;
   }
 
   /* 3) 그 외(단일 일정·한 날짜만 바꾼 일정) */
   if(ev.recurrenceId){
-    askConfirm('이 날짜에만 바꾼 일정을 지울까요?\n원래 반복 일정이 다시 보입니다.', '삭제', function(){ runDeleteSingle(ev.date); });
+    askConfirm('이 날짜에만 바꾼 일정을 지울까요?\n원래 반복 일정이 다시 보입니다.', '삭제', function(){ runDeleteSingle(ev.date); }, 'danger');
     return;
   }
-  askConfirm('이 일정을 삭제할까요? 되돌릴 수 없어요.', '삭제', function(){ runDeleteSingle(state.sel); });
+  askConfirm('이 일정을 삭제할까요? 되돌릴 수 없어요.', '삭제', function(){ runDeleteSingle(state.sel); }, 'danger');
 }
 
 /* =====================================================================
@@ -2754,17 +2870,24 @@ function submitQuickAdd(rawText){
     recurrence: p.recurrence ? normalizeRecurrence(p.recurrence, p.date) : null,
     deleted: false, updatedAt: Date.now()
   });
-  state.events.push(ev);
-  saveEvents();
-  $('qaInput').value = '';
-  showQaHint('');
-  selectAfterSave(ev.date);
-  toast('일정 추가됨: ' + quickToastLabel(ev), {
-    label: '수정',
-    fn: function(){ openEditor(findEvent(ev.id)); }
-  });
-  autoSync();
-  return ev;
+
+  var commitQuick = function(){
+    state.events.push(ev);
+    saveEvents();
+    $('qaInput').value = '';
+    showQaHint('');
+    selectAfterSave(ev.date);
+    toast('일정 추가됨: ' + quickToastLabel(ev), {
+      label: '수정',
+      fn: function(){ openEditor(findEvent(ev.id)); }
+    });
+    autoSync();
+    return ev;
+  };
+
+  /* 시간이 겹치면 먼저 확인 모달 — 취소하면 입력칸 글은 그대로 둔다 */
+  if(hasConflictPrompt(ev, [], commitQuick)) return null;
+  return commitQuick();
 }
 
 /* ---------- 음성 인식 ---------- */
@@ -3248,6 +3371,9 @@ window.__tt = {
   expandRange: expandRange,
   eventsFor: eventsFor,
   occursOn: occursOn,
+  findScheduleConflicts: findScheduleConflicts,
+  conflictMessage: conflictMessage,
+  scheduleOverlap: scheduleOverlap,
   recurrenceLabel: recurrenceLabel,
   quickRecurrenceLabel: quickRecurrenceLabel,
   normalizeRecurrence: normalizeRecurrence,
