@@ -3717,6 +3717,13 @@ function bind(){
 
     var eidEl = e.target.closest('[data-eid]');
     if(eidEl){
+      /* 모바일: 달력 칸 안의 일정 칩을 눌러도 편집 시트를 바로 열지 않고,
+         그 날짜의 하루 시간표 팝업을 먼저 연다 (수정은 팝업 안에서) */
+      if(!isPc() && eidEl.classList.contains('chip')){
+        var chipCell = eidEl.closest('.cell');
+        var chipDate = chipCell ? chipCell.getAttribute('data-date') : null;
+        if(isDateStr(chipDate)){ openMobileDaySheet(chipDate); return; }
+      }
       var id = eidEl.getAttribute('data-eid');
       var odate = eidEl.getAttribute('data-odate');
       if(!isDateStr(odate)) odate = '';
@@ -3745,6 +3752,36 @@ function bind(){
   /* 모바일 하루 시간표 팝업 닫기 */
   $('dayCloseBtn').addEventListener('click', closeMobileDaySheet);
   $('dayBackdrop').addEventListener('click', closeMobileDaySheet);
+
+  /* 모바일 하루 시간표 팝업: 좌우로 스와이프해 전날 ↔ 다음 날 */
+  var dayPanelEl = $('dayPanel');
+  var daySwipeX = 0, daySwipeY = 0, daySwipeOn = false;
+  function daySwipeBlocked(){
+    if(!state.daySheetOpen || !dayPanelEl.classList.contains('mobile-open')) return true;
+    if(document.querySelector('.sheet-wrap.open')) return true;   /* 편집·확인 시트가 위에 열려 있으면 무시 */
+    return false;
+  }
+  dayPanelEl.addEventListener('touchstart', function(e){
+    if(daySwipeBlocked()) return;
+    if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; return; }
+    daySwipeOn = true;
+    daySwipeX = e.touches[0].clientX;
+    daySwipeY = e.touches[0].clientY;
+  }, { passive: true });
+  dayPanelEl.addEventListener('touchcancel', function(){ daySwipeOn = false; }, { passive: true });
+  dayPanelEl.addEventListener('touchend', function(e){
+    if(!daySwipeOn) return;
+    daySwipeOn = false;
+    if(daySwipeBlocked()) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if(!t) return;
+    var dx = t.clientX - daySwipeX, dy = t.clientY - daySwipeY;
+    if(Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+    var next = addDaysStr(state.sel, dx < 0 ? 1 : -1);
+    if(!isDateStr(next)) return;
+    state.lastScrollSel = null;
+    selectDate(next);
+  }, { passive: true });
 
   /* 말로/글로 빠른 추가 */
   $('micBtn').addEventListener('click', startVoice);
