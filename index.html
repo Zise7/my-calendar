@@ -5,12 +5,16 @@
 <meta http-equiv="Content-Language" content="ko">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f7f4ef">
+<meta name="theme-color" content="#111214">
 <meta name="description" content="나만의 타임트리 캘린더 — 월간 달력과 시간대별 일정, 로컬 저장 및 Supabase 동기화">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="나의 캘린더">
 <title>나의 타임트리 캘린더</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f7f4ef'/%3E%3Crect x='10' y='13' width='44' height='41' rx='9' fill='%23fff' stroke='%23e2d8c9' stroke-width='2'/%3E%3Crect x='10' y='13' width='44' height='11' rx='9' fill='%23e2603f'/%3E%3Ccircle cx='23' cy='37' r='4' fill='%234A8DF0'/%3E%3Ccircle cx='33' cy='37' r='4' fill='%232FAE7E'/%3E%3Ccircle cx='43' cy='37' r='4' fill='%23E86AA0'/%3E%3Ccircle cx='23' cy='47' r='4' fill='%23E9A23B'/%3E%3C/svg%3E">
 <style>
 /* ===================== 기본 ===================== */
@@ -1072,6 +1076,18 @@ function fmtTime(t){
   return mi ? head + ':' + pad(mi) : head + '시';
 }
 function timeRange(a, b){ return fmtTime(a) + ' – ' + fmtTime(b); }
+/* 카드 안 시간 범위 — 오전/오후 H:MM~H:MM (예: 오후 2:00~3:00)
+   같은 오전/오후면 끝 시각의 접두어를 생략하고, 정오·자정을 넘으면 붙인다 (오전 11:30~오후 1:00) */
+function fmtCardRange(a, b){
+  var sm = mins(a), em = mins(b);
+  var sh = Math.floor(sm / 60), smi = sm % 60;
+  var eh = Math.floor(em / 60) % 24, emi = em % 60;
+  var sAp = sh < 12 ? '오전' : '오후';
+  var eAp = eh < 12 ? '오전' : '오후';
+  var s12 = sh % 12 || 12, e12 = eh % 12 || 12;
+  var endHead = (sh < 12) === (eh < 12) ? '' : eAp + ' ';
+  return sAp + ' ' + s12 + ':' + pad(smi) + '~' + endHead + e12 + ':' + pad(emi);
+}
 /* 제목이 그 일정 시각을 그대로 옮겨 적은 글자인가 (예전 자동 제목과의 중복 방지) */
 function timeLikeTitle(title, start){
   var t = String(title == null ? '' : title).replace(/\s+/g, ' ').trim();
@@ -1724,7 +1740,7 @@ function renderPcWeek(){
       var widthPct = 100 / it.cols;
       var label = eventLabel(ev);
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
-      var range = timeRange(ev.start, ev.end);
+      var range = fmtCardRange(ev.start, ev.end);
       /* 45분 이하 짧은 카드는 제목 옆에 시간을 한 줄로 배치 — 시간이 옆에 있으니 제목의 시간 접두어는 뺀다 */
       var compact = (it._e - it._s) <= 45;
       if(compact) label = (ev.autoTitle || timeLikeTitle(ev.title, ev.start)) ? fmtTime(ev.start) : ev.title;
@@ -1867,7 +1883,7 @@ function renderDay(){
       '--c:' + cs.hex + ';background:' + cs.bg + ';border-left-color:' + cs.hex + '">'];
     parts.push('<div class="t1" style="color:' + cs.ink + '">' + esc(t1) + '</div>');
     if(compact || height >= 36){
-      parts.push('<div class="t2">' + timeRange(ev.start, ev.end) +
+      parts.push('<div class="t2">' + fmtCardRange(ev.start, ev.end) +
         (ev.recurrence ? ' · ↻' : '') + '</div>');
     }
     if(height >= 62 && ev.memo){
@@ -4124,6 +4140,7 @@ window.__tt = {
   parseQuickRecurrence: parseQuickRecurrence,
   addHour: addHour,
   fmtTime: fmtTime,
+  fmtCardRange: fmtCardRange,
   pcNowTop: pcNowTop,
   pcNowLabel: pcNowLabel,
   updatePcNow: updatePcNow,

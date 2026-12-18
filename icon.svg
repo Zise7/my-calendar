@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="내 캘린더">
+  <rect width="512" height="512" fill="#111214"/>
+  <rect x="70" y="85" width="372" height="357" rx="60" fill="#f7f4ef"/>
+  <path d="M70 145a60 60 0 0 1 60-60h252a60 60 0 0 1 60 60v70H70z" fill="#e2603f"/>
+  <rect x="148" y="54" width="34" height="89" rx="17" fill="#f7f4ef"/>
+  <rect x="330" y="54" width="34" height="89" rx="17" fill="#f7f4ef"/>
+  <circle cx="165" cy="280" r="26" fill="#4a8df0"/>
+  <circle cx="256" cy="280" r="26" fill="#2fae7e"/>
+  <circle cx="347" cy="280" r="26" fill="#e86aa0"/>
+  <circle cx="165" cy="370" r="26" fill="#e9a23b"/>
+  <circle cx="256" cy="370" r="26" fill="#e2603f"/>
+  <circle cx="347" cy="370" r="26" fill="#8b7be8"/>
+</svg>
