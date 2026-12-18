@@ -849,7 +849,11 @@ var SQL_TEXT = [
   '',
   'drop policy if exists "personal_events_all" on public.events;',
   'create policy "personal_events_all" on public.events',
-  '  for all to anon using (true) with check (true);'
+  '  for all to anon using (true) with check (true);',
+  '',
+  '-- 3) anon 역할에 public 스키마와 events 표 권한 부여 (42501 permission denied 방지)',
+  'grant usage on schema public to anon;',
+  'grant select, insert, update, delete on table public.events to anon;'
 ].join('\n');
 
 /* =====================================================================
@@ -2080,12 +2084,46 @@ function fromRow(r){
   });
 }
 
-async function syncNow(opts){
+var syncInFlight = null;            /* 진행 중인 동기화 Promise (겹침 방지) */
+var syncQueued = null;              /* 진행 중에 들어온 요청 — 끝나면 한 번 더 */
+var lastAutoPullAt = 0;             /* 마지막으로 동기화를 시작한 시각 */
+var AUTO_SYNC_MIN_GAP_MS = 3000;    /* focus·visibilitychange가 겹쳐도 3초 안에는 다시 안 함 */
+var AUTO_SYNC_INTERVAL_MS = 15000;  /* 보고 있는 동안 15초마다 조용히 확인 */
+
+function syncNow(opts){
   opts = opts || {};
   if(!configured()){
     if(!opts.silent){ openSyncSheet(); setSyncStatus('Supabase 주소와 키를 먼저 입력해 주세요.', 'err'); }
-    return;
+    return Promise.resolve();
   }
+  /* 이미 동기화 중이면 겹쳐 돌리지 않고, 끝난 뒤에 한 번만 다시 실행 */
+  if(syncInFlight){
+    if(!opts.silent) syncQueued = { silent: false };
+    else if(!syncQueued) syncQueued = { silent: true };
+    return syncInFlight;
+  }
+  lastAutoPullAt = Date.now();
+  var run = doSyncNow(opts).catch(function(){}).then(function(){
+    syncInFlight = null;
+    if(syncQueued){
+      var q = syncQueued;
+      syncQueued = null;
+      return syncNow(q);
+    }
+  });
+  syncInFlight = run;
+  return run;
+}
+/* 탭 복귀·창 포커스·주기 확인에서 부르는 조용한 동기화 (너무 잦으면 건너뜀) */
+function scheduleSilentSync(minGapMs){
+  if(!configured() || document.hidden) return;
+  if(syncInFlight) return;
+  var gap = typeof minGapMs === 'number' ? minGapMs : AUTO_SYNC_MIN_GAP_MS;
+  if(Date.now() - lastAutoPullAt < gap) return;
+  syncNow({ silent: true });
+}
+async function doSyncNow(opts){
+  opts = opts || {};
   var base = apiBase();
   var uidStr = encodeURIComponent(state.settings.userId || 'default');
   setSyncStatus('동기화 중…');
@@ -2098,19 +2136,21 @@ async function syncNow(opts){
     if(!Array.isArray(rows)) rows = [];
 
     /* 2) 병합 (id별 최신 updatedAt 승리) */
-    var map = {};
+    var map = {}, changed = false;
     state.events.forEach(function(e){ map[e.id] = e; });
     rows.forEach(function(r){
       var remote = fromRow(r);
       if(!remote) return;
       var cur = map[remote.id];
-      if(!cur || Number(remote.updatedAt) > Number(cur.updatedAt)) map[remote.id] = remote;
+      if(!cur || Number(remote.updatedAt) > Number(cur.updatedAt)){ map[remote.id] = remote; changed = true; }
     });
     var merged = Object.keys(map).map(function(k){ return map[k]; });
 
     /* 오래된 삭제 표시 정리 (60일) */
     var cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+    var beforeClean = merged.length;
     merged = merged.filter(function(e){ return !(e.deleted && Number(e.updatedAt) < cutoff); });
+    if(merged.length !== beforeClean) changed = true;
 
     state.events = merged;
     saveEvents();
@@ -2158,7 +2198,9 @@ async function syncNow(opts){
     saveSettings();
     setSyncStatus('마지막 동기화 ' + timeLabel(state.settings.lastSync) + ' · 일정 ' + liveEvents().length + '개', 'ok');
     setSyncBadge('ok', '동기화됨');
-    renderAll();
+    /* 조용한 자동 동기화에서 달라진 게 없으면 화면을 다시 그리지 않음 */
+    if(changed || !opts.silent) renderAll();
+    else renderSyncBadge();
     if(!opts.silent) toast('동기화했어요');
   }catch(err){
     setSyncStatus('동기화 실패: ' + (err && err.message ? err.message : '알 수 없는 오류'), 'err');
@@ -3090,6 +3132,17 @@ function init(){
 
   /* 설정이 있으면 조용히 한 번 동기화 */
   if(configured()) setTimeout(function(){ syncNow({ silent: true }); }, 900);
+
+  /* 다른 기기에서 바꾼 일정을 새로고침 없이 자동으로 받아옵니다 */
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden) scheduleSilentSync();
+  });
+  window.addEventListener('focus', function(){
+    scheduleSilentSync();
+  });
+  setInterval(function(){
+    if(!document.hidden && configured()) scheduleSilentSync();
+  }, AUTO_SYNC_INTERVAL_MS);
 }
 
 /* =====================================================================
