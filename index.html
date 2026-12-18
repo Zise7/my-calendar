@@ -247,6 +247,7 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 .day-panel{min-height:0;position:relative}
 /* 모바일 하루 시간표 팝업(바텀시트) — 기본은 숨김, ≤900px에서 날짜 칸을 누르면 올라온다 */
 .day-head .day-close{display:none}
+.day-thumb-close{display:none}
 .day-backdrop{display:none}
 .empty-hint{
   position:absolute;left:50%;bottom:18px;transform:translateX(-50%);
@@ -552,12 +553,12 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .day-panel.mobile-open .tl-scroll{will-change:transform,opacity}
   .day-panel.mobile-open.slide-next .day-head,
   .day-panel.mobile-open.slide-next .allday,
-  .day-panel.mobile-open.slide-next .tl-scroll{animation:daySlideNext .2s cubic-bezier(.22,1,.36,1) both}
+  .day-panel.mobile-open.slide-next .tl-scroll{animation:daySlideNext 0.38s cubic-bezier(0.22, 1, 0.36, 1) both}
   .day-panel.mobile-open.slide-prev .day-head,
   .day-panel.mobile-open.slide-prev .allday,
-  .day-panel.mobile-open.slide-prev .tl-scroll{animation:daySlidePrev .2s cubic-bezier(.22,1,.36,1) both}
-  @keyframes daySlideNext{from{transform:translateX(52px);opacity:.15}to{transform:translateX(0);opacity:1}}
-  @keyframes daySlidePrev{from{transform:translateX(-52px);opacity:.15}to{transform:translateX(0);opacity:1}}
+  .day-panel.mobile-open.slide-prev .tl-scroll{animation:daySlidePrev 0.38s cubic-bezier(0.22, 1, 0.36, 1) both}
+  @keyframes daySlideNext{from{transform:translateX(88px);opacity:0.2}to{transform:translateX(0);opacity:1}}
+  @keyframes daySlidePrev{from{transform:translateX(-88px);opacity:0.2}to{transform:translateX(0);opacity:1}}
   /* 아래로 당겨 닫기: 손가락을 따라 시트가 내려오고(인라인 transform), 놓으면 제자리로 돌아오거나 슬라이드 아웃 */
   .day-panel.mobile-open.day-dragging,
   .day-panel.mobile-open.day-static{animation:none}
@@ -572,6 +573,19 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .day-panel.mobile-open .tl-scroll{display:block!important;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
   .day-panel.mobile-open .empty-hint{display:block!important;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100% - 40px)}
   .day-panel.mobile-open .empty-hint[hidden]{display:none!important}
+  /* 오른손 엄지가 닿는 오른쪽 아래: 50px 원형 뒤로(닫기) 버튼 — 누르면 팝업이 내려가며 닫힌다 */
+  .day-panel.mobile-open .day-thumb-close{
+    display:inline-flex;align-items:center;justify-content:center;
+    position:absolute;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));
+    width:50px;height:50px;padding:0;border-radius:50%;
+    background:rgba(30,26,21,.86);color:#fff;border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 8px 22px -8px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.2);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+    z-index:52;-webkit-tap-highlight-color:transparent;
+    transition:transform .08s ease,background .14s ease;
+  }
+  .day-panel.mobile-open .day-thumb-close:active{transform:scale(.94);background:rgba(30,26,21,.96)}
+  .day-panel.mobile-open .day-thumb-close svg{display:block;width:24px;height:24px;pointer-events:none}
   .quickadd{
     border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);
     padding:8px 10px;
@@ -781,6 +795,9 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
         </div>
       </div>
       <div class="empty-hint" id="emptyHint" hidden>빈 시간을 누르면 일정을 바로 추가할 수 있어요</div>
+      <button type="button" class="day-thumb-close" id="dayThumbCloseBtn" aria-label="팝업 닫기">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </section>
   </main>
 </div>
@@ -2065,7 +2082,7 @@ function playDaySlide(sign){
   dp.classList.remove('slide-next', 'slide-prev');
   void dp.offsetWidth;                 /* 같은 모션을 연이어 다시 재생하려면 리플로우 */
   dp.classList.add(sign > 0 ? 'slide-next' : 'slide-prev');
-  daySlideTimer = setTimeout(clearDaySlide, 260);   /* animationend가 끊겨도 안전하게 풀리도록 */
+  daySlideTimer = setTimeout(clearDaySlide, 440);   /* 0.38s 슬라이드가 끝난 뒤 풀리도록 (animationend가 끊겨도 안전) */
 }
 function setDayPanelPull(dy){
   var dp = $('dayPanel'), bd = $('dayBackdrop');
@@ -4003,6 +4020,10 @@ function bind(){
 
   /* 모바일 하루 시간표 팝업 닫기 */
   $('dayCloseBtn').addEventListener('click', closeMobileDaySheet);
+  $('dayThumbCloseBtn').addEventListener('click', function(e){
+    if(e && e.stopPropagation) e.stopPropagation();   /* 문서 클릭 핸들러(달력 칸 등)로 번지지 않게 */
+    dismissDayPanel();                                /* 엄지 닫기 버튼: 내려가는 모션과 함께 닫힘 */
+  });
   $('dayBackdrop').addEventListener('click', closeMobileDaySheet);
 
   /* 모바일 하루 시간표 팝업: 좌우로 스와이프해 전날 ↔ 다음 날, 아래로 당겨 닫기 */
@@ -4014,10 +4035,16 @@ function bind(){
     if(document.querySelector('.sheet-wrap.open')) return true;   /* 편집·확인 시트가 위에 열려 있으면 무시 */
     return false;
   }
+  /* 오른쪽 아래 엄지 닫기 버튼 위에서 시작한 터치는 스와이프·당김으로 가로채지 않는다 */
+  function dayThumbTarget(e){
+    var t = e && e.target;
+    return !!(t && t.closest && t.closest('#dayThumbCloseBtn'));
+  }
   /* 아래로 당겨 닫기 허용 영역: .day-head, 또는 #tlScroll이 맨 위(scrollTop <= 0)일 때, 또는 맨 위 손잡이 영역 */
   function dayPullAllowed(e){
     var t = e && e.target;
     if(!t || !t.closest) return false;
+    if(t.closest('#dayThumbCloseBtn')) return false;   /* 엄지 닫기 버튼은 당김 대상이 아니다 */
     if(t.closest('.day-head')) return true;
     if(t.closest('#tlScroll')){
       var sc = $('tlScroll');
@@ -4032,6 +4059,7 @@ function bind(){
   }
   dayPanelEl.addEventListener('touchstart', function(e){
     if(daySwipeBlocked()) return;
+    if(dayThumbTarget(e)){ daySwipeOn = false; dayPullOn = false; dayPullActive = false; return; }   /* 엄지 닫기 버튼 터치는 그대로 클릭으로 둔다 */
     if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; dayPullOn = false; return; }
     daySwipeOn = true;
     daySwipeX = e.touches[0].clientX;
