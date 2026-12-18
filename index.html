@@ -389,9 +389,9 @@ input[type=date],input[type=time]{font-variant-numeric:tabular-nums}
 .status-line.ok{color:#1f9d70}
 .status-line.err{color:var(--sun)}
 
-/* 토스트 */
+/* 토스트 — 화면 위쪽(아래쪽 마이크 바·Netlify 배지와 겹치지 않게) */
 #toast{
-  position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,14px);
+  position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));bottom:auto;transform:translate(-50%,-14px);
   background:#2a2520;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:650;
   box-shadow:0 12px 30px -10px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
   z-index:90;max-width:min(90vw,420px);text-align:center;
@@ -536,7 +536,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .btn.today{padding:7px 12px;font-size:12.5px}
   .icon-btn{width:36px;height:36px;border-radius:11px}
   .btn{font-size:13px;padding:8px 12px}
-  .month-grid{gap:1px;padding:0 6px 8px;grid-auto-rows:minmax(92px,auto)}
+  /* 가로 여백을 최대한 줄여 칸 너비를 넓힌다 (360px 폰에서도 이름이 끝까지 보이게) */
+  .layout{padding-left:0;padding-right:0}
+  /* 달력 영역(.cal-panel)이 세로로 스크롤하고, 그리드는 내용만큼 늘어나 4번째 이후 일정도 잘리지 않는다 */
+  .cal-panel{border-left:none;border-right:none;border-radius:0;overflow-y:auto;overflow-x:hidden}
+  .month-grid{gap:1px;padding:0 0 8px;flex:1 0 auto;overflow:visible;grid-auto-rows:minmax(90px,auto)}
   .month-grid.week{gap:2px;grid-auto-rows:minmax(132px,auto)}
   .month-grid.week .chip{font-size:10px;padding:2px 3px;gap:0;align-items:flex-start}
   .month-grid.week .chip .dot{display:none}
@@ -545,15 +549,18 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .month-grid.week .dnum{min-width:21px;height:21px;font-size:12.5px}
   .view-bar{padding:8px 6px 0}
   .seg-btn{padding:5px 11px;font-size:12px}
-  .weekdays{padding:8px 6px 3px;gap:1px}
-  .cell{padding:3px 1px 4px;border-radius:8px;gap:1px}
-  .cell-top{min-height:20px;gap:2px}
+  .weekdays{padding:8px 0 3px;gap:1px}
+  .cell{padding:2px .5px 3px;border-radius:8px;border-left:none;border-right:none;gap:1px;overflow:visible}
+  .cell-top{min-height:20px;gap:2px;align-items:flex-start}
   .dnum{min-width:20px;height:20px;font-size:12px}
-  .hn{font-size:8.5px}
+  /* 공휴일 이름은 말줄임(…) 없이 — 길면(예: “부처님오신날”) 두 줄로 줄바꿈해 끝까지 보여준다 */
+  .hn{font-size:8px;letter-spacing:-.5px;text-overflow:clip;white-space:normal;overflow:visible;line-height:1.05}
   .chips{gap:1px}
-  .chip{font-size:10px;padding:1px 2px;border-radius:4px;gap:0;letter-spacing:-.4px;line-height:1.25}
-  .chip.allday{padding:2px 3px;border-radius:4px;font-weight:700}
+  /* 이름이 칸 안에 다 들어가도록 글자를 촘촘히 — 360px에서 “3시반 허수빈 ↻”도 한 줄에 */
+  .chip{font-size:clamp(8px,2.35vw,10px);padding:1px .5px;border-radius:4px;gap:.5px;letter-spacing:-.9px;line-height:1.25}
+  .chip.allday{padding:1.5px 2px;border-radius:4px;font-weight:700}
   .chip .dot{display:none}
+  .chip .rep{font-size:7.5px;line-height:1;margin-left:.5px;opacity:.75}
   .more{font-size:9px}
   .day-title{font-size:17px}
   .sheet{max-width:100%}
@@ -2887,6 +2894,27 @@ function parseQuickColor(text){
   return null;
 }
 
+/* ---- 빠른 추가: 문장 끝 길이 말 (“40분”, “1시간 반”, “1시간 30분”, “90분”…) → 분 단위 ---- */
+function parseQuickDuration(text){
+  var s = String(text || '').trim();
+  function clampDur(n){ return Math.max(5, Math.min(720, Math.round(n))); }
+  /* 1) N시간 [M분 | 반] — 예: “2시간”, “1시간 반”, “1시간 30분” */
+  var mh = s.match(/(?:^|[\s,·\/])(\d{1,2})\s*시간\s*(?:(반)|(\d{1,2})\s*분)?\s*(?:동안|간|짜리)?\s*[.。!?~…]?\s*$/);
+  if(mh){
+    var hMin = Number(mh[1]) * 60 + (mh[2] ? 30 : (mh[3] ? Number(mh[3]) : 0));
+    if(hMin > 0) return { mins: clampDur(hMin), rest: s.slice(0, mh.index).trim() };
+  }
+  /* 2) M분 — “오후 3시 40분”처럼 시각에 바로 붙은 분은 길이가 아니라 시각(15:40)으로 남긴다 */
+  var mm = s.match(/(?:^|[\s,·\/])(\d{1,3})\s*분\s*(?:동안|간|짜리)?\s*[.。!?~…]?\s*$/);
+  if(mm){
+    var pre = s.slice(0, mm.index);
+    if(!/(?:오전|오후|아침|점심|저녁|밤)?\s*\d{1,2}\s*시\s*$/.test(pre)){
+      return { mins: clampDur(Number(mm[1])), rest: pre.trim() };
+    }
+  }
+  return null;
+}
+
 /* “오후 3시 김대원 씨 일정” → {date, start, end, title, allDay, color} */
 function parseQuickAdd(input, baseDateStr){
   var text = String(input == null ? '' : input).replace(/\s+/g, ' ').trim();
@@ -2894,14 +2922,25 @@ function parseQuickAdd(input, baseDateStr){
   var out = {
     ok: false, date: base, start: '', end: '', allDay: false,
     title: '', autoTitle: false, usedDate: false, usedTime: false,
-    recurrence: null, usedRecurrence: false, color: ''
+    recurrence: null, usedRecurrence: false, color: '', durationMins: 0
   };
   if(!text) return out;
 
   var rest = text;
-  /* ---- 색깔 (문장 끝에 말한 경우에만) ---- */
-  var qcol = parseQuickColor(rest);
-  if(qcol){ out.color = qcol.color; rest = qcol.rest; }
+  /* ---- 끝에 말한 색깔·길이 (어느 순서든: “빨간색 40분” = “40분 빨간색”) ---- */
+  var qcol = null, qdur = null, peel = 0;
+  while(peel++ < 4){
+    var peeled = false;
+    if(!out.color){
+      qcol = parseQuickColor(rest);
+      if(qcol){ out.color = qcol.color; rest = qcol.rest; peeled = true; }
+    }
+    if(!out.durationMins){
+      qdur = parseQuickDuration(rest);
+      if(qdur){ out.durationMins = qdur.mins; rest = qdur.rest; peeled = true; }
+    }
+    if(!peeled) break;
+  }
   var now = new Date();
   var todayStr = ymd(now);
   /* 실제 달력에 있는 날짜인지 확인 — 2월 29일(평년) 같은 날짜가 3월 1일로 밀리지 않게 */
@@ -3039,6 +3078,7 @@ function parseQuickAdd(input, baseDateStr){
   }
 
   /* ---- 시간 ---- */
+  var usedRange = false;
   var mRange = rest.match(/(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*시(?!\s*간)\s*(반|\d{1,2}\s*분)?\s*(?:~|∼|-|부터|에서)\s*(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*시(?!\s*간)\s*(반|\d{1,2}\s*분)?/);
   if(mRange){
     var ap1 = mRange[1] || mRange[4] || '';
@@ -3049,6 +3089,7 @@ function parseQuickAdd(input, baseDateStr){
     out.start = hhmm(t1m % (24 * 60));
     out.end = hhmm(t2m % (24 * 60));
     out.usedTime = true;
+    usedRange = true;
     rest = rest.replace(mRange[0], ' ');
   }
   if(!out.usedTime){
@@ -3071,6 +3112,10 @@ function parseQuickAdd(input, baseDateStr){
       out.usedTime = true;
       rest = rest.replace(ms[0], ' ');
     }
+  }
+  /* 끝에 말한 길이(예: “40분”, “1시간 반”)만큼 끝 시각을 정한다 — 시작~끝을 직접 말한 경우는 그대로 둔다 */
+  if(out.usedTime && out.durationMins && !usedRange){
+    out.end = hhmm(Math.min(23 * 60 + 59, mins(out.start) + out.durationMins));
   }
 
   out.title = cleanQuickTitle(rest);
