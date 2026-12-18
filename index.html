@@ -166,7 +166,12 @@ h1,h2,h3{margin:0;font-weight:700}
   position:sticky;top:0;z-index:3;background:var(--panel);
   border-radius:var(--r) var(--r) 0 0;
 }
-.view-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 12px 0}
+.view-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 0}
+/* 상단 도구 막대 왼쪽의 되돌리기(↶)·다시 실행(↷) — 스택이 비면 흐리게 + disabled */
+.history{display:inline-flex;align-items:center;gap:6px;flex:none}
+.history .icon-btn{flex:none}
+.history-btn{width:34px;height:34px;border-radius:11px;font-size:17px}
+.icon-btn[disabled]{opacity:.32;pointer-events:none;box-shadow:none}
 .seg{
   display:inline-flex;align-items:center;gap:2px;padding:2px;
   background:var(--panel-sink);border:1px solid var(--line);border-radius:999px;
@@ -769,6 +774,10 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     <section class="panel cal-panel" id="calPanel" aria-label="월간 달력">
       <div class="cal-head">
         <div class="view-bar">
+          <div class="history" id="historyGroup" role="group" aria-label="되돌리기와 다시 실행">
+            <button type="button" class="icon-btn history-btn" id="undoBtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled>↶</button>
+            <button type="button" class="icon-btn history-btn" id="redoBtn" aria-label="다시 실행" title="다시 실행 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
+          </div>
           <div class="seg" id="viewSeg" role="group" aria-label="보기 전환">
             <button type="button" class="seg-btn on" id="viewMonthBtn" data-view="month" aria-pressed="true" title="월간 보기">월간</button>
             <button type="button" class="seg-btn" id="viewWeekBtn" data-view="week" aria-pressed="false" title="주간 보기 (일~토)">주간</button>
@@ -2060,6 +2069,7 @@ function renderAll(){
   maybeScrollTimeline();
   renderSyncBadge();
   syncViewUI();
+  updateUndoButtons();
 }
 
 /* =====================================================================
@@ -2653,12 +2663,16 @@ function replaceEvent(ev){
 }
 
 /* =====================================================================
-   8-1. 되돌리기 (Ctrl+Z / Cmd+Z)
+   8-1. 되돌리기 (Ctrl+Z / Cmd+Z) · 다시 실행 (Ctrl+Y / Ctrl+Shift+Z / Cmd+Shift+Z)
    일정을 추가·수정·삭제·이동하기 직전의 state.events 지문을 떠 두고,
-   달라진 기존 레코드의 이전 복사본과 새로 생긴 id를 스택에 쌓는다.
+   달라진 기존 레코드의 이전 복사본과 새로 생긴 id를 undoStack에 쌓는다.
+   되돌리면 그 직전 상태를 redoStack에, 다시 실행하면 그 직전 상태를 undoStack에 쌓아
+   두 스택이 서로를 되돌릴 수 있게 한다. 새 변경(pushUndo)이 생기면 redoStack은 비운다.
    ===================================================================== */
 var undoStack = [];
+var redoStack = [];
 var UNDO_MAX = 20;
+var REDO_MAX = 20;
 
 function cloneUndoRecord(obj){
   try{ return JSON.parse(JSON.stringify(obj)); }catch(e){ return null; }
@@ -2694,20 +2708,28 @@ function pushUndo(snapshot, label, desc){
     desc: desc || ''
   });
   while(undoStack.length > UNDO_MAX) undoStack.shift();
+  redoStack = [];                 /* 새로 바꾸면 예전의 '다시 실행' 내역은 사라진다 */
+  updateUndoButtons();
   return true;
 }
 function undoToastText(entry){
   var name = entry.desc ? ' ' + entry.desc : '';
   return '되돌렸어요:' + name + ' ' + entry.label + ' 취소';
 }
-/* 스택 맨 위(가장 최근 변경)를 되돌린다. 새로 만든 일정은 소프트 삭제, 바뀐/지운 일정은 이전 복사본으로 복원 */
-function undoLast(){
-  if(!undoStack.length){
-    toast('더 이상 되돌릴 내역이 없어요');
-    return false;
-  }
-  var entry = undoStack.pop();
-  var stamp = Date.now();
+function redoToastText(entry){
+  var name = entry.desc ? ' ' + entry.desc : '';
+  return '다시 실행했어요:' + name + ' ' + entry.label;
+}
+/* 상단 ↶ / ↷ 버튼: 스택이 비어 있으면 disabled(흐리게) */
+function updateUndoButtons(){
+  var ub = document.getElementById('undoBtn');
+  var rb = document.getElementById('redoBtn');
+  if(ub) ub.disabled = !undoStack.length;
+  if(rb) rb.disabled = !redoStack.length;
+}
+/* 스택 항목 하나를 지금 상태에 적용한다. 새로 만든 일정(id)은 소프트 삭제,
+   바뀐/지운 일정(before)은 이전 복사본으로 교체·복원 */
+function applyUndoEntry(entry, stamp){
   entry.createdIds.forEach(function(id){
     state.events = state.events.map(function(x){
       if(x.id === id) return Object.assign({}, x, { deleted: true, updatedAt: stamp });
@@ -2721,9 +2743,59 @@ function undoLast(){
     var restored = normalizeEvent(copy);
     if(restored) replaceEvent(restored);
   });
+}
+/* 지금(적용 직전) 상태에서 같은 id들의 반대 스냅샷을 떠 둔다:
+   undoLast가 부르면 redoStack에, redoLast가 부르면 undoStack에 들어간다 */
+function captureInverseEntry(entry){
+  var seen = {}, ids = [];
+  function addId(id){ if(id && !seen[id]){ seen[id] = true; ids.push(id); } }
+  (entry.createdIds || []).forEach(addId);
+  (entry.before || []).forEach(function(rec){ if(rec && rec.id) addId(rec.id); });
+  var before = [], createdIds = [];
+  ids.forEach(function(id){
+    var cur = findEvent(id);
+    if(cur){
+      var c = cloneUndoRecord(cur);
+      if(c) before.push(c);
+    }else{
+      createdIds.push(id);
+    }
+  });
+  return { before: before, createdIds: createdIds, label: entry.label, desc: entry.desc };
+}
+/* 스택 맨 위(가장 최근 변경)를 되돌린다. 새로 만든 일정은 소프트 삭제, 바뀐/지운 일정은 이전 복사본으로 복원 */
+function undoLast(){
+  if(!undoStack.length){
+    toast('더 이상 되돌릴 내역이 없어요');
+    return false;
+  }
+  var entry = undoStack.pop();
+  var inverse = captureInverseEntry(entry);   /* 되돌리기 직전 상태 → 다시 실행용 */
+  var stamp = Date.now();
+  applyUndoEntry(entry, stamp);
   saveEvents();
+  redoStack.push(inverse);
+  while(redoStack.length > REDO_MAX) redoStack.shift();
   renderAll();
   toast(undoToastText(entry));
+  if(typeof autoSync === 'function') autoSync();
+  return true;
+}
+/* redoStack 맨 위(가장 최근에 되돌린 변경)를 다시 실행한다. 되돌리기 직전 상태로 돌아간다 */
+function redoLast(){
+  if(!redoStack.length){
+    toast('다시 실행할 내역이 없어요');
+    return false;
+  }
+  var entry = redoStack.pop();
+  var inverse = captureInverseEntry(entry);   /* 다시 실행 직전(되돌린) 상태 → 되돌리기용 */
+  var stamp = Date.now();
+  applyUndoEntry(entry, stamp);
+  saveEvents();
+  undoStack.push(inverse);
+  while(undoStack.length > UNDO_MAX) undoStack.shift();
+  renderAll();
+  toast(redoToastText(entry));
   if(typeof autoSync === 'function') autoSync();
   return true;
 }
@@ -2739,6 +2811,14 @@ function isUndoTypingTarget(t){
 function isUndoKey(e){
   return !!(e && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey &&
     (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ'));
+}
+/* 다시 실행 키: Ctrl/Cmd+Y(Shift 없이) 또는 Ctrl/Cmd+Shift+Z(Alt 없이) — Excel·대부분 편집 앱 관례 */
+function isRedoKey(e){
+  if(!e || !(e.ctrlKey || e.metaKey) || e.altKey) return false;
+  var k = String(e.key || ''), code = String(e.code || '');
+  if(k === 'y' || k === 'Y' || code === 'KeyY') return !e.shiftKey;
+  if(k === 'z' || k === 'Z' || code === 'KeyZ') return !!e.shiftKey;
+  return false;
 }
 
 function submitForm(e){
@@ -4195,6 +4275,10 @@ function bind(){
   $('todayBtn').addEventListener('click', goToday);
   $('monthLabel').addEventListener('click', function(){ openDateJump(); });
 
+  /* 상단 ↶ / ↷ 버튼: 스택이 비어 disabled면 아무 일도 하지 않는다 */
+  $('undoBtn').addEventListener('click', function(){ if($('undoBtn').disabled) return; undoLast(); });
+  $('redoBtn').addEventListener('click', function(){ if($('redoBtn').disabled) return; redoLast(); });
+
   /* 월간 / 주간 전환 */
   $('viewSeg').addEventListener('click', function(e){
     var btn = e.target.closest('[data-view]');
@@ -4622,6 +4706,15 @@ function bind(){
     if(e.preventDefault) e.preventDefault();
     undoLast();
   });
+  /* 키보드: Ctrl+Y / Cmd+Y · Ctrl+Shift+Z / Cmd+Shift+Z → 다시 실행.
+     되돌리기와 같은 조건으로 입력칸 안이거나 팝업이 열려 있으면 가로채지 않는다. */
+  document.addEventListener('keydown', function(e){
+    if(!isRedoKey(e)) return;
+    if(isUndoTypingTarget(e.target)) return;
+    if(document.querySelector('.sheet-wrap.open')) return;
+    if(e.preventDefault) e.preventDefault();
+    redoLast();
+  });
 
   /* 키보드: 좌우로 하루, T 오늘 */
   document.addEventListener('keydown', function(e){
@@ -4804,6 +4897,7 @@ window.__tt = {
   quickRecurrenceLabel: quickRecurrenceLabel,
   normalizeRecurrence: normalizeRecurrence,
   undoLast: undoLast,
+  redoLast: redoLast,
   toRow: toRow,
   fromRow: fromRow,
   parseQuickRecurrence: parseQuickRecurrence,
