@@ -104,15 +104,12 @@ h1,h2,h3{margin:0;font-weight:700}
 /* 화살표(‹ ›)와 오늘 버튼은 절대 줄거나 밀리지 않는다 — 제목 칸 너비만 고정이라 광클해도 자리가 그대로다 */
 .nav .icon-btn,.nav .today{flex:none}
 .month-label{
-  --ml-fs:20px;
+  --ml-fs:18px;                /* 글자 수·날짜와 관계없이 언제나 같은 고정 크기 (가장 긴 주간 라벨도 넘치지 않는 값) */
   border:none;background:transparent;font-size:var(--ml-fs);font-weight:800;letter-spacing:-.4px;
   padding:6px 8px;border-radius:10px;
-  flex:0 1 230px;width:230px;min-width:0;text-align:center;
+  flex:0 0 274px;width:274px;min-width:0;text-align:center;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
 }
-/* 제목이 길어도(달·해를 넘는 주) 칸 너비는 그대로 두고 글자 크기만 단계적으로 줄여 다 보이게 한다 */
-.month-label.is-long{font-size:calc(var(--ml-fs)*.8)}
-.month-label.is-longer{font-size:calc(var(--ml-fs)*.7)}
 .month-label:hover{background:var(--panel-soft)}
 .tools{display:flex;align-items:center;gap:8px;justify-self:end}
 
@@ -554,18 +551,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     animation:daySheetIn .24s cubic-bezier(.22,.9,.3,1);
   }
   @keyframes daySheetIn{from{transform:translateY(100%)}to{transform:none}}
-  /* 좌우 스와이프로 날짜를 넘길 때 내용이 옆에서 미끄러져 들어오는 모션 */
+  /* 좌우 스와이프: 손가락을 따라 내용(.day-head · .tl-scroll · #allDay)이 인라인 transform으로 실시간 이동한다.
+     #dayPanel과 엄지 닫기 버튼은 제자리 — 놓으면 제자리로 스프링백하거나(48px 미만) 나가는 내용이 밀려나고 새 날이 반대쪽에서 들어온다 */
   .day-panel.mobile-open .day-head,
   .day-panel.mobile-open .allday,
   .day-panel.mobile-open .tl-scroll{will-change:transform,opacity}
-  .day-panel.mobile-open.slide-next .day-head,
-  .day-panel.mobile-open.slide-next .allday,
-  .day-panel.mobile-open.slide-next .tl-scroll{animation:daySlideNext 0.38s cubic-bezier(0.22, 1, 0.36, 1) both}
-  .day-panel.mobile-open.slide-prev .day-head,
-  .day-panel.mobile-open.slide-prev .allday,
-  .day-panel.mobile-open.slide-prev .tl-scroll{animation:daySlidePrev 0.38s cubic-bezier(0.22, 1, 0.36, 1) both}
-  @keyframes daySlideNext{from{transform:translateX(88px);opacity:0.2}to{transform:translateX(0);opacity:1}}
-  @keyframes daySlidePrev{from{transform:translateX(-88px);opacity:0.2}to{transform:translateX(0);opacity:1}}
   /* 아래로 당겨 닫기: 손가락을 따라 시트가 내려오고(인라인 transform), 놓으면 제자리로 돌아오거나 슬라이드 아웃 */
   .day-panel.mobile-open.day-dragging,
   .day-panel.mobile-open.day-static{animation:none}
@@ -580,11 +570,12 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .day-panel.mobile-open .tl-scroll{display:block!important;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
   .day-panel.mobile-open .empty-hint{display:block!important;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100% - 40px)}
   .day-panel.mobile-open .empty-hint[hidden]{display:none!important}
-  /* 오른손 엄지가 닿는 오른쪽 아래: 50px 원형 뒤로(닫기) 버튼 — 누르면 팝업이 내려가며 닫힌다 */
+  /* 오른손 엄지 닫기 버튼: 화면 맨 아래는 Netlify 배지(하단 약 80px)가 덮으므로 쓰지 않는다.
+     오른쪽 중간 아래(화면 위에서 약 63% — 윤지혜 일정 높이)에 52px 둥근 사각형으로 띄운다. 누르면 팝업이 내려가며 닫힌다 */
   .day-panel.mobile-open .day-thumb-close{
     display:inline-flex;align-items:center;justify-content:center;
-    position:absolute;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));
-    width:50px;height:50px;padding:0;border-radius:50%;
+    position:absolute;right:14px;bottom:calc(37dvh - 26px);
+    width:52px;height:52px;padding:0;border-radius:14px;
     background:rgba(30,26,21,.86);color:#fff;border:1px solid rgba(255,255,255,.16);
     box-shadow:0 8px 22px -8px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.2);
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
@@ -604,7 +595,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .topbar{grid-template-columns:1fr auto;gap:8px;padding:9px 8px}
   .brand{display:none}
   .nav{justify-self:start;gap:4px}
-  .month-label{--ml-fs:clamp(13px,3.8vw,16px);flex-basis:148px;width:148px;padding:5px 4px}
+  .month-label{--ml-fs:13px;flex-basis:156px;width:156px;padding:5px 4px}
   .btn.today{padding:6px 9px;font-size:12.5px}
   .icon-btn{width:36px;height:36px;border-radius:11px}
   .btn{font-size:13px;padding:8px 12px}
@@ -653,9 +644,13 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .btn.today{padding:6px 6px;font-size:12px}
   .icon-btn{width:34px;height:34px}
 }
-/* 아주 좁은 폰(≤339px, 예: 320px)에서도 상단줄이 넘치지 않도록 제목 칸만 더 줄인다 */
+/* 340~359px처럼 아주 좁은 폰에서는 제목 칸을 옴겨 글자 크기는 그대로 고정(12.5px) 유지 */
+@media (max-width:359px){
+  .month-label{--ml-fs:12.5px;width:148px;flex-basis:148px}
+}
+/* 아주 좁은 폰(≤339px, 예: 320px)에서도 상단줄이 넘치지 않도록 제목 칸만 더 줄인다 — 글자 크기는 10px 고정 */
 @media (max-width:339px){
-  .month-label{--ml-fs:clamp(11px,3.6vw,13px);width:112px;flex-basis:112px}
+  .month-label{--ml-fs:10px;width:122px;flex-basis:122px}
 }
 @media (min-width:701px){
   .sheet-wrap{align-items:center;padding:26px}
@@ -689,7 +684,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .pc-now-pill{position:absolute;left:2px;top:0;transform:translateY(-50%);background:var(--pc-now);color:#fff;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-.2px;padding:1.5px 4px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 1px 3px rgba(24,88,60,.25)}
   .pc-week-axis{display:flex;flex-direction:column;min-height:0}
   .pc-axis-head{height:46px;position:sticky;top:0;z-index:7;background:var(--panel);border-bottom:1px solid var(--line)}
-  .pc-axis-ad{height:40px;position:sticky;top:46px;z-index:7;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:10.5px;font-weight:700;color:var(--fg-mute)}
+  .pc-axis-ad{height:var(--pc-ad-h,40px);position:sticky;top:46px;z-index:7;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:8px;font-size:10.5px;font-weight:700;color:var(--fg-mute);box-sizing:border-box}
+  /* 종일 칸이 4칸을 넘을 때만 나오는 작은 펼치기/접기 화살표 버튼 */
+  .pc-ad-toggle{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border-radius:6px;border:1px solid var(--line-strong);background:var(--panel-soft);color:var(--fg-soft);font-size:11px;line-height:1;cursor:pointer}
+  .pc-ad-toggle:hover{background:var(--panel);color:var(--fg)}
+  .pc-ad-toggle:active{transform:scale(.94)}
   .pc-axis-hours{position:relative;height:calc(24 * var(--hour-h))}
   .pc-hl{position:absolute;right:8px;transform:translateY(-50%);font-size:10px;font-weight:600;color:var(--fg-mute);font-variant-numeric:tabular-nums;letter-spacing:-.2px}
   .month-grid[data-pc="1"] .pc-day{
@@ -705,12 +704,13 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .pc-dow{font-size:11.5px;font-weight:700;color:var(--fg-soft)}
   .pc-day.sun .pc-dow{color:var(--sun)}
   .pc-day.sat .pc-dow{color:var(--sat)}
+  /* 종일 줄 높이(--pc-ad-h)는 renderPcWeek가 칩 개수에 맞춰 정한다 (접힘: 최대 4칸 · 펼침: 전부) — 스크롤바 없이 딱 맞게 */
   .pc-ad{
-    height:40px;box-sizing:border-box;padding:3px 4px;position:sticky;top:46px;z-index:7;
+    height:var(--pc-ad-h,40px);box-sizing:border-box;padding:3px 4px 0;position:sticky;top:46px;z-index:7;
     background:var(--panel);border-bottom:1px solid var(--line);
-    display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;
+    display:flex;flex-direction:column;gap:2px;overflow:hidden;
   }
-  .pc-ad .chip{width:100%;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:700;flex:none}
+  .pc-ad .chip{width:100%;height:22px;box-sizing:border-box;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;line-height:22px;flex:none;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pc-day-body{
     position:relative;height:calc(24 * var(--hour-h));cursor:copy;
     background-image:repeating-linear-gradient(to bottom,var(--line-soft) 0,var(--line-soft) 1px,transparent 1px,transparent var(--hour-h));
@@ -782,7 +782,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     </section>
 
     <section class="panel day-panel" id="dayPanel" aria-label="하루 일정">
-      <div class="day-head">
+      <div class="day-head" id="dayHead">
         <div class="txt">
           <div class="day-title" id="dayTitle">12월 18일 <span class="dow">금요일</span></div>
           <div class="day-sub" id="daySub">2026년 · 일정 없음</div>
@@ -1666,15 +1666,6 @@ function weekRangeLabelShort(cells){
   if(am === bm) return am + '월 ' + ad + '–' + bd + '일';
   return am + '월 ' + ad + '일 – ' + bm + '월 ' + bd + '일';
 }
-/* 헤더 제목 칸(#monthLabel)은 너비가 고정이라, 글자가 길면(달·해를 넘는 주) 글자 크기만 한 단계 줄인다.
-   그래서 ‹ › 화살표는 어떤 날짜에서도 같은 자리에 머문다(광클해도 제목을 눌러버리지 않음). */
-function fitMonthLabel(){
-  var ml = $('monthLabel');
-  if(!ml || !ml.classList) return;
-  var n = (ml.textContent || '').length;
-  ml.classList.toggle('is-long', n >= 17 && n < 23);    /* 예: 2026년 12월 27일 – 1월 2일 (21자) */
-  ml.classList.toggle('is-longer', n >= 23);            /* 예: 2026년 12월 27일 – 2027년 1월 2일 (27자) */
-}
 function chipHTML(ev){
   var s = catStyle(ev.color);
   var label = eventLabel(ev);
@@ -1739,7 +1730,6 @@ function renderMonth(){
     return cellHTML(d, withVirtualAllDay(ymd(d), byDate[ymd(d)] || []), maxChips, other, true);
   }).join('');
   $('monthLabel').textContent = state.y + '년 ' + (state.m + 1) + '월';
-  fitMonthLabel();
   $('monthLabel').setAttribute('aria-label', '표시 중인 달: ' + state.y + '년 ' + (state.m + 1) + '월');
 }
 /* PC(≥901px)에서는 7열 시간표 주간 보기, 좁은 화면에서는 7일 띠 + 하루 타임라인 */
@@ -1759,15 +1749,42 @@ function renderWeek(){
     return cellHTML(d, withVirtualAllDay(ymd(d), byDate[ymd(d)] || []), maxChips, false);
   }).join('');
   var full = weekRangeLabel(cells);
-  $('monthLabel').textContent = window.innerWidth < 700 ? weekRangeLabelShort(cells) : full;
-  fitMonthLabel();
+  $('monthLabel').textContent = window.innerWidth <= 700 ? weekRangeLabelShort(cells) : full;
   $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
 }
-/* PC 주간 '지금' 선·배지 — 머리글 46px + 종일 줄 40px 아래 시간표 본문에 놓인다 */
-var PC_WEEK_BODY_TOP = 86;
+/* PC 주간 '지금' 선·배지 — 머리글 46px + 종일 줄 높이 아래 시간표 본문에 놓인다.
+   종일 줄 높이는 칸 수·펼침에 따라 달라지므로(접힘 최대 4칸) 실제로 그려진 높이를 읽어 계산한다. */
+var PC_WEEK_HEAD_H = 46, PC_AD_CHIP_H = 22, PC_AD_GAP = 2, PC_AD_PAD = 3, PC_AD_MAX_ROWS = 4, PC_AD_MIN_H = 40;
+var pcWeekAdH = PC_AD_MIN_H;        /* 마지막으로 그린 PC 주간 종일 줄 높이(px) */
+var pcWeekAdKey = '', pcAdExpanded = false;
+function pcAdCollapsedRows(n){ return n <= 0 ? 0 : Math.min(PC_AD_MAX_ROWS, n); }
+function pcAdRowHeight(rows){
+  if(rows <= 0) return PC_AD_MIN_H;
+  /* 마지막 칩 아랫변이 종일 줄 경계에 딲 맞게 — 다음 칩이 1px도 비치지 않아 넘치는 칩은 깔끔하게 가려진다 */
+  return Math.max(PC_AD_MIN_H, PC_AD_PAD + rows * PC_AD_CHIP_H + (rows - 1) * PC_AD_GAP);
+}
+/* 실제로 그려진 종일 줄 높이(offsetHeight) — DOM이 없는 스텁에서는 마지막 계산값 */
+function pcWeekAdHeight(){
+  var grid = $('monthGrid'), ad = null;
+  if(grid && grid.querySelector){ try{ ad = grid.querySelector('.pc-ad'); }catch(err){} }
+  var h = (ad && ad.offsetHeight) ? ad.offsetHeight : 0;
+  return h > 0 ? h : pcWeekAdH;
+}
+function pcWeekBodyTop(){ return PC_WEEK_HEAD_H + pcWeekAdHeight(); }
 function pcNowTop(d){
   d = d || new Date();
-  return PC_WEEK_BODY_TOP + (d.getHours() * 60 + d.getMinutes()) / 60 * HOUR_H;
+  return pcWeekBodyTop() + (d.getHours() * 60 + d.getMinutes()) / 60 * HOUR_H;
+}
+/* 종일 줄 펼치기/접기: 다시 그리되 보던 시간대 스크롤 위치는 유지하고 '지금' 선도 새 높이에 맞춘다 */
+function togglePcAd(){
+  var sc = $('pcWeekScroll');
+  var keep = sc ? sc.scrollTop : null;
+  pcAdExpanded = !pcAdExpanded;
+  if(state.view === 'week' && isPc()) renderPcWeek();
+  var sc2 = $('pcWeekScroll');
+  if(sc2 && keep != null) sc2.scrollTop = keep;
+  updatePcNow();
+  return pcAdExpanded;
 }
 function pcNowLabel(d){
   d = d || new Date();
@@ -1798,11 +1815,26 @@ function renderPcWeek(){
     axis += '<div class="pc-hl" style="top:' + (h * HOUR_H) + 'px">' + esc(fmtTime(hhmm(h * 60))) + '</div>';
   }
 
+  /* 종일 줄: 이 주에서 가장 많은 날의 종일 일정 수에 맞춰 높이를 정한다 (접힘 최대 4칸 · 4칸 넘으면 펀치기 버튼) */
+  var adCounts = cells.map(function(d){
+    var k = ymd(d);
+    return withVirtualAllDay(k, byDate[k] || []).filter(function(e){ return e.allDay; }).length;
+  });
+  var adMax = Math.max.apply(null, adCounts.concat([0]));
+  var wkKey = ymd(cells[0]) + '~' + ymd(cells[6]);
+  if(wkKey !== pcWeekAdKey){ pcWeekAdKey = wkKey; pcAdExpanded = false; }   /* 다른 주로 이동하면 접힌 상태에서 시작 */
+  var adCanExpand = adMax > PC_AD_MAX_ROWS;
+  if(!adCanExpand) pcAdExpanded = false;
+  var adRows = pcAdExpanded ? adMax : pcAdCollapsedRows(adMax);
+  pcWeekAdH = pcAdRowHeight(adRows);
+  var nowTopBase = PC_WEEK_HEAD_H + pcWeekAdH;   /* 이번 렌더의 머리글 + 종일 줄 높이 */
+
   /* 지금 시각 선·배지: 표시 중인 주에 오늘이 들어 있을 때만 (PC 주간 전용) */
   var nowD = new Date();
   var nowHTML = '';
   if(cells.some(function(d){ return ymd(d) === TODAY; })){
-    nowHTML = '<div class="pc-now" id="pcNow" aria-hidden="true" style="top:' + pcNowTop(nowD) + 'px">' +
+    var nowTopPx = nowTopBase + (nowD.getHours() * 60 + nowD.getMinutes()) / 60 * HOUR_H;
+    nowHTML = '<div class="pc-now" id="pcNow" aria-hidden="true" style="top:' + nowTopPx + 'px">' +
       '<div class="pc-now-line"></div>' +
       '<div class="pc-now-pill" id="pcNowPill">' + esc(pcNowLabel(nowD)) + '</div>' +
     '</div>';
@@ -1835,12 +1867,11 @@ function renderPcWeek(){
       var height = Math.max(22, (it._e - it._s) / 60 * HOUR_H - 2);
       var leftPct = 100 * it.col / it.cols;
       var widthPct = 100 / it.cols;
-      var label = eventLabel(ev);
+      var label = eventLabel(ev);   /* 45분 이하 짧은 카드도 일반 카드와 같은 '시작 시각 + 이름' 접두어를 그대로 유지 */
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
       var range = fmtCardRange(ev.start, ev.end);
-      /* 45분 이하 짧은 카드는 제목 옆에 시간을 한 줄로 배치 — 시간이 옆에 있으니 제목의 시간 접두어는 뺀다 */
+      /* 45분 이하 짧은 카드는 제목 옆에 시간을 한 줄로 배치 */
       var compact = (it._e - it._s) <= 45;
-      if(compact) label = (ev.autoTitle || timeLikeTitle(ev.title, ev.start)) ? fmtTime(ev.start) : ev.title;
       var meta = ((compact || height >= 34) ? '<span class="pc-ev-time">' + esc(range) + '</span>' : '') +
                  (ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '');
       return '<div class="chip' + (compact ? ' compact' : '') + '" data-pc-ev="1" data-eid="' + ev.id + '"' + odate + ' style="' +
@@ -1861,13 +1892,16 @@ function renderPcWeek(){
     '</div>';
   }).join('');
 
+  var adToggleHTML = adCanExpand
+    ? '<button type="button" class="pc-ad-toggle" id="pcAdToggle" aria-label="' + (pcAdExpanded ? '종일 일정 접기' : '종일 일정 모두 보기') + '" aria-expanded="' + (pcAdExpanded ? 'true' : 'false') + '" title="' + (pcAdExpanded ? '접기' : '모두 보기') + '">' + (pcAdExpanded ? '⌃' : '⌄') + '</button>'
+    : '';
   grid.innerHTML = '<div class="pc-week">' +
     '<div class="pc-week-scroll" id="pcWeekScroll">' +
-      '<div class="pc-week-grid">' +
-        '<div class="pc-week-axis" aria-hidden="true">' +
-          '<div class="pc-axis-head"></div>' +
-          '<div class="pc-axis-ad">종일</div>' +
-          '<div class="pc-axis-hours">' + axis + '</div>' +
+      '<div class="pc-week-grid" style="--pc-ad-h:' + pcWeekAdH + 'px">' +
+        '<div class="pc-week-axis">' +
+          '<div class="pc-axis-head" aria-hidden="true"></div>' +
+          '<div class="pc-axis-ad">종일' + adToggleHTML + '</div>' +
+          '<div class="pc-axis-hours" aria-hidden="true">' + axis + '</div>' +
         '</div>' + cols + nowHTML +
       '</div>' +
     '</div>' +
@@ -1875,7 +1909,6 @@ function renderPcWeek(){
 
   var full = weekRangeLabel(cells);
   $('monthLabel').textContent = full;
-  fitMonthLabel();
   $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
 
   /* 아침 8시 근처가 보이게 스크롤 */
@@ -2131,22 +2164,74 @@ function onTtPopState(){
   }
   closeTopOverlayFromPop();
 }
-var daySlideTimer = null, dayResetTimer = null, dayDismissTimer = null;
+var daySwipeTimer = null, dayResetTimer = null, dayDismissTimer = null;
 var dayClosing = false, dayPullOn = false, dayPullActive = false, dayPullDy = 0;
-function clearDaySlide(){
-  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
-  var dp = $('dayPanel');
-  if(dp && dp.classList) dp.classList.remove('slide-next', 'slide-prev');
+var daySwipePhase = '', daySwipeDir = 1;   /* '' | 'drag' | 'out' | 'in' | 'snap' */
+var daySwipeOn = false, daySwipeLocked = false, daySwipeDx = 0;   /* 좌우 스와이프(손가락 추적) 상태 */
+/* 좌우 스와이프로 손가락을 따라 움직이는 하루 팝업 내용 3곳(머리글 · 종일줄 · 시간표).
+   #dayPanel과 엄지 닫기 버튼(#dayThumbCloseBtn)은 제자리에 둔다. */
+function dayContentEls(){
+  var out = [], dh = $('dayHead'), ad = $('allDay'), ts = $('tlScroll');
+  if(dh) out.push(dh);
+  if(ad) out.push(ad);
+  if(ts) out.push(ts);
+  return out;
 }
-/* sign > 0: 다음 날(오른쪽에서), sign < 0: 전날(왼쪽에서) 미끄러져 들어온다 */
-function playDaySlide(sign){
-  var dp = $('dayPanel');
-  if(!dp || !dp.classList) return;
-  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
-  dp.classList.remove('slide-next', 'slide-prev');
-  void dp.offsetWidth;                 /* 같은 모션을 연이어 다시 재생하려면 리플로우 */
-  dp.classList.add(sign > 0 ? 'slide-next' : 'slide-prev');
-  daySlideTimer = setTimeout(clearDaySlide, 440);   /* 0.38s 슬라이드가 끝난 뒤 풀리도록 (animationend가 끊겨도 안전) */
+function dayContentStyleEach(fn){
+  var els = dayContentEls();
+  for(var i = 0; i < els.length; i++){ if(els[i] && els[i].style) fn(els[i].style, els[i]); }
+}
+/* 남아 있는 좌우 슬라이드 인라인 스타일을 모두 지운다 (스프링백·슬라이드 인이 끝난 뒤) */
+function clearDayContentX(){
+  if(daySwipeTimer){ clearTimeout(daySwipeTimer); daySwipeTimer = null; }
+  daySwipePhase = '';
+  dayContentStyleEach(function(st){ st.transition = ''; st.transform = ''; st.opacity = ''; });
+}
+/* 손가락을 따라 실시간 이동: transition 없이 translateX(dx) */
+function setDayContentX(dx){
+  daySwipePhase = 'drag';
+  dayContentStyleEach(function(st){ st.transition = 'none'; st.transform = 'translateX(' + Math.round(dx) + 'px)'; });
+}
+/* 48px 미만에서 놓았을 때·touchcancel: 0.18s 스프링백 후 인라인 스타일 정리 */
+function resetDayContentX(){
+  if(daySwipeTimer){ clearTimeout(daySwipeTimer); daySwipeTimer = null; }
+  daySwipePhase = 'snap';
+  dayContentStyleEach(function(st){
+    st.transition = 'transform .18s cubic-bezier(.22,1,.36,1), opacity .18s ease';
+    st.transform = 'translateX(0)';
+    st.opacity = '';
+  });
+  daySwipeTimer = setTimeout(clearDayContentX, 210);   /* transitionend가 안 와도 스타일이 정리되게 */
+}
+/* 48px 이상(dir > 0 다음 날 · dir < 0 전날): 나가는 내용을 화면 밖(±100%)으로 0.15s 밀어낸다 */
+function slideOutDayContent(dir){
+  if(daySwipeTimer){ clearTimeout(daySwipeTimer); daySwipeTimer = null; }
+  daySwipePhase = 'out'; daySwipeDir = dir;
+  dayContentStyleEach(function(st){
+    st.transition = 'transform .15s cubic-bezier(.22,.9,.3,1), opacity .15s ease';
+    st.transform = 'translateX(' + (dir > 0 ? '-100%' : '100%') + ')';
+    st.opacity = '0';
+  });
+  daySwipeTimer = setTimeout(daySwipeSwap, 170);   /* transitionend가 안 와도 넘어가게 */
+}
+/* 나가는 내용이 다 밀려나면 날짜를 바꾸고, 새 날 내용이 반대쪽(±88px)에서 0.24s 미끄러져 들어온다 */
+function daySwipeSwap(){
+  if(daySwipePhase !== 'out') return;
+  if(daySwipeTimer){ clearTimeout(daySwipeTimer); daySwipeTimer = null; }
+  var dir = daySwipeDir;
+  var next = addDaysStr(state.sel, dir);
+  if(isDateStr(next)){ state.lastScrollSel = null; selectDate(next); }
+  daySwipePhase = 'in';
+  var startX = dir > 0 ? 88 : -88;   /* 다음 날은 오른쪽(+88px)에서, 전날은 왼쪽(−88px)에서 들어온다 */
+  dayContentStyleEach(function(st){ st.transition = 'none'; st.transform = 'translateX(' + startX + 'px)'; st.opacity = '0.2'; });
+  var els = dayContentEls();
+  if(els[0]) void els[0].offsetWidth;   /* 들어오기 시작할 위치를 먼저 그려야 슬라이드 인 트랜지션이 재생된다 */
+  dayContentStyleEach(function(st){
+    st.transition = 'transform .24s cubic-bezier(0.22, 1, 0.36, 1), opacity .24s ease';
+    st.transform = 'translateX(0)';
+    st.opacity = '1';
+  });
+  daySwipeTimer = setTimeout(clearDayContentX, 280);   /* 0.24s 슬라이드 인이 끝나면 인라인 스타일 정리 */
 }
 function setDayPanelPull(dy){
   var dp = $('dayPanel'), bd = $('dayBackdrop');
@@ -2191,8 +2276,8 @@ function dismissDayPanel(){
   if(!dp || !dp.classList.contains('mobile-open')){ closeMobileDaySheet(); return; }
   dayClosing = true;
   if(dayResetTimer){ clearTimeout(dayResetTimer); dayResetTimer = null; }
-  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
-  dp.classList.remove('slide-next', 'slide-prev');
+  clearDayContentX();               /* 좌우 슬라이드 인라인 스타일·타이머 정리 */
+  daySwipeOn = false; daySwipeLocked = false; daySwipeDx = 0;
   dp.classList.add('day-dragging');
   dp.classList.add('day-static');
   if(dp.style){
@@ -2207,7 +2292,8 @@ function dismissDayPanel(){
 function openMobileDaySheet(dateStr){
   if(isDateStr(dateStr)) selectDate(dateStr, { fromGrid: true, noScroll: true });
   var dp = $('dayPanel'), bd = $('dayBackdrop');
-  clearDaySlide();
+  clearDayContentX();
+  daySwipeOn = false; daySwipeLocked = false; daySwipeDx = 0;
   if(dp){
     dp.classList.remove('day-static', 'day-dragging');
     if(dp.style){ dp.style.transition = ''; dp.style.transform = ''; }
@@ -2222,12 +2308,13 @@ function openMobileDaySheet(dateStr){
 }
 function closeMobileDaySheet(){
   var dp = $('dayPanel'), bd = $('dayBackdrop');
-  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
+  clearDayContentX();
   if(dayResetTimer){ clearTimeout(dayResetTimer); dayResetTimer = null; }
   if(dayDismissTimer){ clearTimeout(dayDismissTimer); dayDismissTimer = null; }
   dayClosing = false; dayPullOn = false; dayPullActive = false; dayPullDy = 0;
+  daySwipeOn = false; daySwipeLocked = false; daySwipeDx = 0;
   if(dp){
-    dp.classList.remove('mobile-open', 'slide-next', 'slide-prev', 'day-dragging', 'day-static');
+    dp.classList.remove('mobile-open', 'day-dragging', 'day-static');
     if(dp.style){ dp.style.transition = ''; dp.style.transform = ''; }
   }
   if(bd){ bd.classList.remove('open'); if(bd.style){ bd.style.transition = ''; bd.style.opacity = ''; } }
@@ -4092,14 +4179,14 @@ function bind(){
 
   /* 모바일 하루 시간표 팝업: 좌우로 스와이프해 전날 ↔ 다음 날, 아래로 당겨 닫기 */
   var dayPanelEl = $('dayPanel');
-  var daySwipeX = 0, daySwipeY = 0, daySwipeOn = false;
+  var daySwipeX = 0, daySwipeY = 0;
   function daySwipeBlocked(){
     if(dayClosing) return true;
     if(!state.daySheetOpen || !dayPanelEl.classList.contains('mobile-open')) return true;
     if(document.querySelector('.sheet-wrap.open')) return true;   /* 편집·확인 시트가 위에 열려 있으면 무시 */
     return false;
   }
-  /* 오른쪽 아래 엄지 닫기 버튼 위에서 시작한 터치는 스와이프·당김으로 가로채지 않는다 */
+  /* 엄지 닫기 버튼 위에서 시작한 터치는 스와이프·당김으로 가로채지 않는다 */
   function dayThumbTarget(e){
     var t = e && e.target;
     return !!(t && t.closest && t.closest('#dayThumbCloseBtn'));
@@ -4123,9 +4210,12 @@ function bind(){
   }
   dayPanelEl.addEventListener('touchstart', function(e){
     if(daySwipeBlocked()) return;
-    if(dayThumbTarget(e)){ daySwipeOn = false; dayPullOn = false; dayPullActive = false; return; }   /* 엄지 닫기 버튼 터치는 그대로 클릭으로 둔다 */
-    if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; dayPullOn = false; return; }
+    if(dayThumbTarget(e)){ daySwipeOn = false; daySwipeLocked = false; dayPullOn = false; dayPullActive = false; return; }   /* 엄지 닫기 버튼 터치는 그대로 클릭으로 둔다 */
+    if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; daySwipeLocked = false; dayPullOn = false; return; }
+    if(daySwipePhase) clearDayContentX();   /* 앞선 슬라이드 모션이 남아 있으면 정리하고 새 스와이프 시작 */
     daySwipeOn = true;
+    daySwipeLocked = false;
+    daySwipeDx = 0;
     daySwipeX = e.touches[0].clientX;
     daySwipeY = e.touches[0].clientY;
     dayPullActive = false;
@@ -4137,10 +4227,29 @@ function bind(){
     dayPullOn = dayPullAllowed(e);
   }, { passive: true });
   dayPanelEl.addEventListener('touchmove', function(e){
-    if(!dayPullOn || dayClosing) return;
-    if(!e.touches || e.touches.length !== 1){ dayPullOn = false; dayPullActive = false; return; }
+    if(dayClosing) return;
+    if(!e.touches || e.touches.length !== 1){ dayPullOn = false; dayPullActive = false; daySwipeLocked = false; return; }
     var t = e.touches[0];
     var dx = t.clientX - daySwipeX, dy = t.clientY - daySwipeY;
+
+    /* 1) 좌우 스와이프: 가로 의도가 잡히면 내용(.day-head · .allday · .tl-scroll)이 손가락을 따라 실시간으로 움직인다 */
+    if(daySwipeLocked){
+      daySwipeDx = dx;
+      if(e.cancelable !== false && e.preventDefault) e.preventDefault();   /* 타임라인이 세로로 흔들리지 않게 */
+      setDayContentX(dx);
+      return;
+    }
+    if(daySwipeOn && !dayPullActive && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3){
+      daySwipeLocked = true;
+      daySwipeDx = dx;
+      dayPullOn = false;               /* 가로 이동으로 확정: 당김 후보 해제 */
+      if(e.cancelable !== false && e.preventDefault) e.preventDefault();
+      setDayContentX(dx);
+      return;
+    }
+
+    /* 2) 아래로 당겨 닫기 */
+    if(!dayPullOn) return;
     if(dy <= 0 || dy <= Math.abs(dx) * 1.3){
       /* 가로 스와이프(날짜 이동) 후보이거나 위로 미는 중이면 시트를 따라 내리지 않는다 */
       if(dayPullActive){ dayPullActive = false; dayPullDy = 0; resetDayPanelPull(); }
@@ -4157,8 +4266,9 @@ function bind(){
   }, { passive: false });
   dayPanelEl.addEventListener('touchcancel', function(){
     daySwipeOn = false;
-    if(dayPullActive){ dayPullActive = false; dayPullDy = 0; resetDayPanelPull(); }
     dayPullOn = false;
+    if(dayPullActive){ dayPullActive = false; dayPullDy = 0; resetDayPanelPull(); }
+    if(daySwipeLocked){ daySwipeLocked = false; daySwipeDx = 0; resetDayContentX(); }   /* touchcancel: 날짜는 그대로, 제자리로 스프링백 */
   }, { passive: true });
   dayPanelEl.addEventListener('touchend', function(e){
     if(dayPullActive){
@@ -4170,25 +4280,28 @@ function bind(){
       return;
     }
     dayPullOn = false;
-    if(!daySwipeOn) return;
+    var wasLocked = daySwipeLocked;
+    daySwipeLocked = false;
+    if(!daySwipeOn && !wasLocked) return;
     daySwipeOn = false;
-    if(daySwipeBlocked()) return;
+    if(daySwipeBlocked()){ if(wasLocked) resetDayContentX(); return; }
     var t = e.changedTouches && e.changedTouches[0];
-    if(!t) return;
-    var dx = t.clientX - daySwipeX, dy = t.clientY - daySwipeY;
+    var dx = t ? t.clientX - daySwipeX : daySwipeDx;
+    var dy = t ? t.clientY - daySwipeY : 0;
+    if(wasLocked){
+      /* 손가락을 따라 움직이다 놓은 경우: 48px 이상이면 날짜를 넘기고, 모자라면 제자리로 스프링백 */
+      if(Math.abs(dx) >= 48){ slideOutDayContent(dx < 0 ? 1 : -1); return; }
+      resetDayContentX();
+      return;
+    }
+    /* touchmove 없이 스친 짧은 스와이프(플릭)도 같은 기준으로 */
     if(Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
-    var next = addDaysStr(state.sel, dx < 0 ? 1 : -1);
-    if(!isDateStr(next)) return;
-    state.lastScrollSel = null;
-    selectDate(next);
-    playDaySlide(dx < 0 ? 1 : -1);      /* 다음 날은 오른쪽에서, 전날은 왼쪽에서 미끄러져 들어온다 */
-  }, { passive: true });
-  dayPanelEl.addEventListener('animationend', function(e){
-    var nm = e && e.animationName;
-    if(nm === 'daySlideNext' || nm === 'daySlidePrev') clearDaySlide();
+    slideOutDayContent(dx < 0 ? 1 : -1);
   }, { passive: true });
   dayPanelEl.addEventListener('transitionend', function(e){
-    if(dayClosing && e && e.target === dayPanelEl && (!e.propertyName || e.propertyName === 'transform')) finishDayDismiss();
+    if(dayClosing && e && e.target === dayPanelEl && (!e.propertyName || e.propertyName === 'transform')){ finishDayDismiss(); return; }
+    /* 나가는 내용이 화면 밖으로 다 밀려나면(transform 0.15s) 날짜를 바꾸고 새 날을 반대쪽에서 들여온다 */
+    if(e && e.target !== dayPanelEl && (!e.propertyName || e.propertyName === 'transform') && daySwipePhase === 'out') daySwipeSwap();
   }, { passive: true });
 
   /* 안드로이드 뒤로가기(브라우저 popstate): 팝업/시트가 열려 있으면 앱을 나가지 않고 가장 위의 것부터 닫는다 */
@@ -4228,6 +4341,15 @@ function bind(){
         else selectDate(cell.getAttribute('data-date'), { fromGrid: true });
       }
     }
+  });
+
+  /* PC 주간 종일 줄: 4칸을 넘으면 작은 화살표 버튼(#pcAdToggle)으로 펀치기/접기 (빈 칸 클릭 핸들러 뒤에 둔다) */
+  $('monthGrid').addEventListener('click', function(e){
+    var tg = e && e.target && e.target.closest ? e.target.closest('#pcAdToggle') : null;
+    if(!tg) return;
+    if(e.preventDefault) e.preventDefault();
+    if(e.stopPropagation) e.stopPropagation();
+    togglePcAd();
   });
 
   /* 편집 폼 */
@@ -4542,6 +4664,9 @@ window.__tt = {
   pcNowTop: pcNowTop,
   pcNowLabel: pcNowLabel,
   updatePcNow: updatePcNow,
+  pcWeekBodyTop: pcWeekBodyTop,
+  pcAdRowHeight: pcAdRowHeight,
+  togglePcAd: togglePcAd,
   eventLabel: eventLabel,
   setView: setView,
   openMobileDaySheet: openMobileDaySheet,
