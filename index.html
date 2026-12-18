@@ -4118,6 +4118,21 @@ function bind(){
   document.addEventListener('pointerup', onDragPointerUp);
   document.addEventListener('pointercancel', onDragPointerCancel);
 
+  /* 시트 바깥(어두운 backdrop) 클릭으로 닫기:
+     누르기(pointerdown/mousedown)가 정말 wrap 자신(backdrop)에서 시작됐을 때만 닫는다.
+     입력칸 글자를 드래그해 시트 밖에서 손을 떼면 click의 target이 입력칸과 backdrop의
+     공통 조상인 .sheet-wrap이 되어 예전에는 드래그만 해도 팝업이 닫혔다. */
+  var sheetBackdropDownId = '';   /* 지금 누르고 있는 backdrop의 wrap id (시트 안에서 시작했으면 '') */
+  ['editorWrap', 'syncWrap', 'confirmWrap'].forEach(function(id){
+    var w = $(id);
+    if(!w) return;
+    function trackBackdropDown(e){
+      sheetBackdropDownId = (e && e.target === w) ? id : '';
+    }
+    w.addEventListener('pointerdown', trackBackdropDown);
+    w.addEventListener('mousedown', trackBackdropDown);
+  });
+
   /* 시트 닫기 */
   document.addEventListener('click', function(e){
     if(isDragClickBlocked()){
@@ -4126,7 +4141,12 @@ function bind(){
     }
     var closer = e.target.closest('[data-close]');
     if(closer){ closeSheet(closer.getAttribute('data-close')); return; }
-    if(e.target.classList && e.target.classList.contains('sheet-wrap')){ closeAllSheets(); return; }
+    if(e.target.classList && e.target.classList.contains('sheet-wrap')){
+      var onBackdrop = (sheetBackdropDownId !== '' && e.target.id === sheetBackdropDownId);
+      sheetBackdropDownId = '';
+      if(onBackdrop) closeAllSheets();   /* backdrop에서 누르고 backdrop에서 뗀 클릭만 닫는다 */
+      return;
+    }
 
     if(e.target.closest('#toastAct')){
       var act = toastAction;
@@ -4362,7 +4382,10 @@ function bind(){
     if(typeof fn === 'function') fn();
   });
   $('confirmWrap').addEventListener('click', function(e){
-    if(e.target === this) closeConfirm();
+    if(e.target !== this) return;
+    var onBackdrop = (sheetBackdropDownId === 'confirmWrap');
+    sheetBackdropDownId = '';
+    if(onBackdrop) closeConfirm();   /* confirm-box 안에서 누른 드래그는 backdrop에서 떼도 닫지 않는다 */
   });
   $('fAllDay').addEventListener('change', function(){
     $('timeRow').classList.toggle('off', this.checked);
