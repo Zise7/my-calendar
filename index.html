@@ -641,11 +641,17 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
         <select id="fRecur">
           <option value="none">반복 안 함</option>
           <option value="weekly">매주 반복</option>
+          <option value="monthly">매달 N일 반복</option>
           <option value="daily">N일마다 반복</option>
         </select>
       </div>
       <div class="rec-box" id="recWeekly" hidden>
         <div class="dow-picker" id="recDays" role="group" aria-label="반복할 요일"></div>
+      </div>
+      <div class="rec-box rec-every" id="recMonthly" hidden>
+        <span>매달</span>
+        <input type="number" id="fRecMonthDay" min="1" max="31" step="1" value="1" inputmode="numeric" aria-label="매달 반복할 날짜(일)">
+        <span>일</span>
       </div>
       <div class="rec-box rec-every" id="recEvery" hidden>
         <span>간격</span>
@@ -982,7 +988,8 @@ var state = {
   scope: 'all',
   formDate0: '',
   endTouched: false,
-  daysTouched: false
+  daysTouched: false,
+  monthDayTouched: false
 };
 
 function lsGet(key, fallback){
@@ -1035,9 +1042,16 @@ function normalizeRecurrence(raw, dateStr){
   var r = raw;
   if(typeof r === 'string'){ try{ r = JSON.parse(r); }catch(e){ return null; } }
   if(!r || typeof r !== 'object') return null;
-  var freq = r.freq === 'weekly' ? 'weekly' : ((r.freq === 'daily' || r.freq === 'interval') ? 'daily' : '');
+  var freq = (r.freq === 'weekly' || r.freq === 'monthly') ? r.freq : ((r.freq === 'daily' || r.freq === 'interval') ? 'daily' : '');
   if(!freq) return null;
   var baseDate = isDateStr(dateStr) ? dateStr : TODAY;
+  if(freq === 'monthly'){
+    /* 매달 N일: 1~31, 없거나 잘못된 값이면 시작일의 일자 */
+    var mday = Math.round(Number(r.day));
+    if(!(mday >= 1)) mday = parseYMD(baseDate).getDate();
+    mday = Math.max(1, Math.min(31, mday));
+    return { freq: 'monthly', interval: 1, days: [], day: mday, until: isDateStr(r.until) ? r.until : '' };
+  }
   var out = {
     freq: freq,
     interval: Math.max(1, Math.min(365, Math.round(Number(r.interval) || 1))),
@@ -1168,6 +1182,12 @@ function occursOn(ev, dateStr){
   var diff = Math.round((d.getTime() - start.getTime()) / 86400000);
   if(diff < 0) return false;
   var rec = ev.recurrence;
+  if(rec.freq === 'monthly'){
+    /* 매달 N일 — 그 달에 N일이 없으면 말일(예: 매달 31일 → 2월 28/29일)에 */
+    var mday = Math.round(Number(rec.day));
+    if(!(mday >= 1 && mday <= 31)) mday = start.getDate();
+    return d.getDate() === Math.min(mday, daysInMonth(d.getFullYear(), d.getMonth()));
+  }
   if(rec.freq === 'weekly'){
     var iv = Math.max(1, rec.interval || 1);
     if(Math.floor(diff / 7) % iv !== 0) return false;
@@ -1241,6 +1261,8 @@ function recurrenceLabel(rec){
   var s = '';
   if(rec.freq === 'weekly'){
     s = '매주 ' + (rec.days || []).map(function(d){ return DOW[d]; }).join('·');
+  }else if(rec.freq === 'monthly'){
+    s = '매달 ' + (rec.day || 1) + '일';
   }else if(rec.freq === 'daily'){
     s = '매 ' + (rec.interval || 1) + '일';
   }
@@ -1720,12 +1742,15 @@ function openEditor(existing, preset, occDate){
 function setRecUI(rec, dateStr, hintText){
   var type = rec ? rec.freq : 'none';
   $('fRecur').value = type;
-  var dow = isDateStr(dateStr) ? parseYMD(dateStr).getDay() : parseYMD(state.sel).getDay();
+  var dObj = isDateStr(dateStr) ? parseYMD(dateStr) : parseYMD(state.sel);
+  var dow = dObj.getDay();
   state.daysTouched = !!(rec && rec.freq === 'weekly');
+  state.monthDayTouched = !!(rec && rec.freq === 'monthly');
   state.recDays = (rec && rec.freq === 'weekly' && rec.days && rec.days.length)
     ? rec.days.slice()
     : [dow];
   $('fRecN').value = String(rec && rec.freq === 'daily' ? (rec.interval || 1) : ($('fRecN').value || 10));
+  $('fRecMonthDay').value = String((rec && rec.freq === 'monthly' && rec.day >= 1) ? rec.day : dObj.getDate());
   $('fRecUntil').value = rec && rec.until ? rec.until : '';
   renderRecDays();
   syncRecUI();
@@ -1742,17 +1767,25 @@ function renderRecDays(){
 function syncRecUI(){
   var t = $('fRecur').value;
   $('recWeekly').hidden = t !== 'weekly';
+  $('recMonthly').hidden = t !== 'monthly';
   $('recEvery').hidden = t !== 'daily';
   $('recUntilWrap').hidden = t === 'none';
   if(t === 'weekly') $('recHint').textContent = state.recDays.length
     ? '매주 ' + state.recDays.slice().sort(function(a,b){ return a-b; }).map(function(d){ return DOW[d]; }).join('·') + '요일'
     : '요일을 하나 이상 골라 주세요';
+  else if(t === 'monthly'){
+    var mdf = $('fDate').value;
+    var fbDay = parseYMD(isDateStr(mdf) ? mdf : state.sel).getDate();
+    var mdv = Math.round(Number($('fRecMonthDay').value));
+    if(!(mdv >= 1 && mdv <= 31)) mdv = fbDay;
+    $('recHint').textContent = '매달 ' + mdv + '일 반복' + (mdv > 28 ? ' · 없는 달은 말일' : '');
+  }
   else if(t === 'daily') $('recHint').textContent = Math.max(1, Math.round(Number($('fRecN').value) || 1)) + '일마다 반복';
   else $('recHint').textContent = '기본은 반복 안 함';
 }
 function readRecFromForm(){
   var t = $('fRecur').value;
-  if(t !== 'weekly' && t !== 'daily') return null;
+  if(t !== 'weekly' && t !== 'daily' && t !== 'monthly') return null;
   var until = $('fRecUntil').value || '';
   if(until && !isDateStr(until)) until = '';
   var startDate = $('fDate').value;
@@ -1768,6 +1801,15 @@ function readRecFromForm(){
       days = [parseYMD(isDateStr(dv2) ? dv2 : state.sel).getDay()];
     }
     return { freq: 'weekly', interval: 1, days: days, until: until };
+  }
+  if(t === 'monthly'){
+    var dm = $('fDate').value;
+    var defDay = parseYMD(isDateStr(dm) ? dm : state.sel).getDate();
+    var md = Math.round(Number($('fRecMonthDay').value));
+    if(!(md >= 1)) md = defDay;
+    if(md > 31) md = 31;
+    $('fRecMonthDay').value = String(md);
+    return { freq: 'monthly', interval: 1, days: [], day: md, until: until };
   }
   var n = Math.round(Number($('fRecN').value) || 1);
   if(!(n >= 1)) n = 1;
@@ -2436,6 +2478,27 @@ function parseQuickRecurrence(text){
   function result(rec, start, end){ return { recurrence: rec, rest: strip(start, end) }; }
   var m, n;
 
+  /* 0) 매달 N일 · 매월 N일 · 매달 말일 · 매달 (날짜 해석보다 먼저: “매달 15일”이 15일 일정으로 읽히지 않게) */
+  var monRe = /(?:매\s*달|매\s*월)(?:\s*(?:(\d{1,2})\s*일|(말일)))?(?:\s*(?:마다|씩|에는|에|은|는|도|요))?/g;
+  var mmon;
+  while((mmon = monRe.exec(s))){
+    var monStart = mmon.index, monEnd = monStart + mmon[0].length;
+    var beforeCh = monStart > 0 ? s.charAt(monStart - 1) : '';
+    var afterCh = monEnd < s.length ? s.charAt(monEnd) : '';
+    var hasMonDay = !!(mmon[1] || mmon[2]);
+    if(/[가-힣]/.test(beforeCh) || (!hasMonDay && /[가-힣]/.test(afterCh))){
+      monRe.lastIndex = monStart + 1;      /* “매달리기”처럼 낱말 안에 들어간 경우는 건너뜀 */
+      continue;
+    }
+    var monDay = 0;
+    if(mmon[2] === '말일') monDay = 31;
+    else if(mmon[1]){
+      monDay = Math.round(Number(mmon[1]));
+      if(!(monDay >= 1 && monDay <= 31)) monDay = 0;
+    }
+    return result({ freq: 'monthly', interval: 1, days: [], day: monDay, until: '' }, monStart, monEnd);
+  }
+
   /* 1) N일마다 · N일 간격 · 매 N일마다 */
   m = s.match(/(?:매\s*)?(\d{1,3})\s*일\s*(?:마다|간격(?:으로)?|주기(?:로)?)/);
   if(m){
@@ -2585,6 +2648,23 @@ function parseQuickAdd(input, baseDateStr){
     }
   }
 
+  if(out.recurrence && out.recurrence.freq === 'monthly'){
+    var bM = parseYMD(base);
+    var wantDay = Math.round(Number(out.recurrence.day) || 0);
+    if(!out.usedDate){
+      /* 날짜를 따로 말하지 않았으면 기준일 이후 가장 가까운 그 날짜가 첫 회차 */
+      if(!(wantDay >= 1 && wantDay <= 31)) wantDay = bM.getDate();
+      var by = bM.getFullYear(), bm = bM.getMonth();
+      var cM = new Date(by, bm, Math.min(wantDay, daysInMonth(by, bm)));
+      if(ymd(cM) < base) cM = new Date(by, bm + 1, Math.min(wantDay, daysInMonth(by, bm + 1)));
+      out.recurrence.day = wantDay;
+      out.date = ymd(cM);
+    }else if(!(wantDay >= 1 && wantDay <= 31)){
+      /* 날짜는 말했고 일자는 안 말했으면 그 날짜의 일자 */
+      out.recurrence.day = parseYMD(out.date).getDate();
+    }
+  }
+
   /* ---- 시간 ---- */
   var mRange = rest.match(/(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*시(?!\s*간)\s*(반|\d{1,2}\s*분)?\s*(?:~|∼|-|부터|에서)\s*(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*시(?!\s*간)\s*(반|\d{1,2}\s*분)?/);
   if(mRange){
@@ -2637,6 +2717,9 @@ function quickRecurrenceLabel(rec){
     var s = (rec.interval && rec.interval > 1 ? rec.interval + '주마다 ' : '매주 ');
     s += (rec.days || []).map(function(d){ return DOW[d]; }).join('·') + '요일';
     return s;
+  }
+  if(rec.freq === 'monthly'){
+    return '매달 ' + (rec.day || 1) + '일';
   }
   if(rec.freq === 'daily'){
     var n = rec.interval || 1;
@@ -2952,12 +3035,21 @@ function bind(){
       state.recDays = [parseYMD(isDateStr(dv) ? dv : state.sel).getDay()];
       renderRecDays();
     }
+    if(this.value === 'monthly' && !state.monthDayTouched){
+      var dvm = $('fDate').value;
+      $('fRecMonthDay').value = String(parseYMD(isDateStr(dvm) ? dvm : state.sel).getDate());
+    }
     syncRecUI();
   });
   $('fDate').addEventListener('change', function(){
+    var d0 = parseYMD(isDateStr(this.value) ? this.value : state.sel);
     if($('fRecur').value === 'weekly' && !state.daysTouched){
-      state.recDays = [parseYMD(isDateStr(this.value) ? this.value : state.sel).getDay()];
+      state.recDays = [d0.getDay()];
       renderRecDays();
+      syncRecUI();
+    }
+    if($('fRecur').value === 'monthly' && !state.monthDayTouched){
+      $('fRecMonthDay').value = String(d0.getDate());
       syncRecUI();
     }
   });
@@ -2974,6 +3066,8 @@ function bind(){
   });
   $('fRecN').addEventListener('input', syncRecUI);
   $('fRecN').addEventListener('change', syncRecUI);
+  $('fRecMonthDay').addEventListener('input', function(){ state.monthDayTouched = true; syncRecUI(); });
+  $('fRecMonthDay').addEventListener('change', function(){ state.monthDayTouched = true; syncRecUI(); });
   $('scopeOne').addEventListener('click', function(){ setScope('one'); });
   $('scopeAll').addEventListener('click', function(){ setScope('all'); });
   $('colorRow').addEventListener('click', function(e){
@@ -3156,6 +3250,9 @@ window.__tt = {
   occursOn: occursOn,
   recurrenceLabel: recurrenceLabel,
   quickRecurrenceLabel: quickRecurrenceLabel,
+  normalizeRecurrence: normalizeRecurrence,
+  toRow: toRow,
+  fromRow: fromRow,
   parseQuickRecurrence: parseQuickRecurrence,
   addHour: addHour,
   fmtTime: fmtTime,
