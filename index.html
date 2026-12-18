@@ -542,10 +542,26 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     display:flex;flex-direction:column;height:86dvh;max-height:86dvh;
     padding:0 0 calc(68px + env(safe-area-inset-bottom));
     background:var(--panel);border:1px solid var(--line);border-bottom:none;border-radius:22px 22px 0 0;
-    box-shadow:var(--shadow-lg);overflow:hidden;
+    box-shadow:var(--shadow-lg);overflow:hidden;overflow-x:hidden;
     animation:daySheetIn .24s cubic-bezier(.22,.9,.3,1);
   }
   @keyframes daySheetIn{from{transform:translateY(100%)}to{transform:none}}
+  /* 좌우 스와이프로 날짜를 넘길 때 내용이 옆에서 미끄러져 들어오는 모션 */
+  .day-panel.mobile-open .day-head,
+  .day-panel.mobile-open .allday,
+  .day-panel.mobile-open .tl-scroll{will-change:transform,opacity}
+  .day-panel.mobile-open.slide-next .day-head,
+  .day-panel.mobile-open.slide-next .allday,
+  .day-panel.mobile-open.slide-next .tl-scroll{animation:daySlideNext .2s cubic-bezier(.22,1,.36,1) both}
+  .day-panel.mobile-open.slide-prev .day-head,
+  .day-panel.mobile-open.slide-prev .allday,
+  .day-panel.mobile-open.slide-prev .tl-scroll{animation:daySlidePrev .2s cubic-bezier(.22,1,.36,1) both}
+  @keyframes daySlideNext{from{transform:translateX(52px);opacity:.15}to{transform:translateX(0);opacity:1}}
+  @keyframes daySlidePrev{from{transform:translateX(-52px);opacity:.15}to{transform:translateX(0);opacity:1}}
+  /* 아래로 당겨 닫기: 손가락을 따라 시트가 내려오고(인라인 transform), 놓으면 제자리로 돌아오거나 슬라이드 아웃 */
+  .day-panel.mobile-open.day-dragging,
+  .day-panel.mobile-open.day-static{animation:none}
+  /* prefers-reduced-motion에서는 맨 아래 전역 규칙이 모든 animation·transition을 끈다 */
   .day-panel.mobile-open::before{content:"";flex:none;width:38px;height:4px;border-radius:99px;background:var(--line-strong);margin:10px auto 0}
   .day-panel.mobile-open .quickadd,.day-panel.mobile-open .qa-hint{display:none}
   .day-panel.mobile-open .day-head{display:flex!important;padding:8px 16px 11px}
@@ -1943,21 +1959,199 @@ function selectDate(dateStr, opt){
   state.m = d.getMonth();
   renderAll();
 }
-/* 모바일: 날짜 칸을 누르면 하루 시간표(#dayHead·#allDay·#tlScroll)가 바텀시트로 올라온다 */
+/* =====================================================================
+   안드로이드 뒤로가기: 열려 있는 팝업/시트를 먼저 닫는다
+   맨 위(높은 z-index)부터: 확인 모달 > 동기화 시트 > 편집 시트 > 하루 팝업.
+   각 층을 열 때 history.pushState({ttLayer:id})를 쌓고, UI로 닫으면 그 항목을
+   history.back()으로 되돌린다. popstate(하드웨어 뒤로가기)가 오면 가장 위의 층을
+   history.back() 없이 닫는다 — 그래서 모든 팝업이 닫힌 홈 화면에서 뒤로가기를
+   누르면 앱이 종료된다.
+   ===================================================================== */
+var TT_LAYERS = ['confirmWrap', 'syncWrap', 'editorWrap', 'dayPanel'];
+var ttOverlayStack = [];       /* pushState로 쌓은 층 이름(열린 순서) */
+var ttPendingUiBacks = 0;      /* UI로 닫은 층 때문에 되돌려야 할 history 항목 수 */
+var ttBackInFlight = false;    /* 우리가 부른 history.back()의 popstate를 기다리는 중 */
+var ttClosingFromPop = false;  /* popstate로 닫는 중 — close*가 다시 history.back()을 부르지 않게 */
+function ttHistory(){
+  try {
+    if(typeof history !== 'undefined' && history) return history;
+    if(window && window.history) return window.history;
+  }catch(err){}
+  return null;
+}
+function ttLayerOpen(id){
+  if(id === 'dayPanel'){
+    var dp = $('dayPanel');
+    return !!(dp && dp.classList && dp.classList.contains('mobile-open'));
+  }
+  var w = $(id);
+  return !!(w && w.classList && w.classList.contains('open'));
+}
+function ttPumpBack(){
+  if(ttBackInFlight || ttPendingUiBacks <= 0) return;
+  var H = ttHistory();
+  if(!H || typeof H.back !== 'function'){ ttPendingUiBacks = 0; return; }
+  var st = H.state;
+  if(!(st && st.ttLayer)){ ttPendingUiBacks = 0; return; }   /* 이미 기본 항목 */
+  ttPendingUiBacks--;
+  ttBackInFlight = true;
+  try { H.back(); } catch(err){ ttBackInFlight = false; }
+}
+function pushOverlayLayer(id){
+  var H = ttHistory();
+  if(!H || typeof H.pushState !== 'function') return;
+  if(!ttLayerOpen(id)) return;
+  if(ttOverlayStack.indexOf(id) >= 0) return;   /* 이미 열려 있는 층이면 중복으로 쌓지 않는다 */
+  try { H.pushState({ ttLayer: id }, ''); } catch(err){ return; }
+  ttOverlayStack.push(id);
+}
+/* 닫힌 층들을 스택에서 빼고, 그 만큼 history를 되돌린다 (popstate로 닫는 중이면 스택만 정리) */
+function ttPopClosedLayers(closedIds){
+  if(!closedIds || !closedIds.length) return;
+  /* 스택 맨 위에서부터 연달아 있는 닫힌 층의 수 = 되돌릴 history 항목 수 */
+  var k = 0;
+  for(var s = ttOverlayStack.length - 1; s >= 0; s--){
+    if(closedIds.indexOf(ttOverlayStack[s]) >= 0) k++;
+    else break;
+  }
+  if(k > 0) ttOverlayStack.splice(ttOverlayStack.length - k, k);
+  /* 맨 위가 아니던 닫힌 id도 스택에서 정리 */
+  closedIds.forEach(function(id){
+    var i = ttOverlayStack.lastIndexOf(id);
+    if(i >= 0) ttOverlayStack.splice(i, 1);
+  });
+  if(k === 0 || ttClosingFromPop) return;
+  ttPendingUiBacks += k;
+  ttPumpBack();
+}
+/* popstate(하드웨어/브라우저 뒤로가기): 가장 위에 열린 층을 history.back() 없이 닫는다 */
+function closeTopOverlayFromPop(){
+  for(var i = 0; i < TT_LAYERS.length; i++){
+    var id = TT_LAYERS[i];
+    if(!ttLayerOpen(id)) continue;
+    var prev = ttClosingFromPop;
+    ttClosingFromPop = true;
+    try {
+      if(id === 'confirmWrap') closeConfirm();
+      else if(id === 'dayPanel') closeMobileDaySheet();
+      else closeSheet(id);
+    } finally {
+      ttClosingFromPop = prev;
+    }
+    return true;
+  }
+  return false;
+}
+function onTtPopState(){
+  if(ttBackInFlight){
+    ttBackInFlight = false;             /* 우리가 부른 history.back()이 끝났다 */
+    if(ttPendingUiBacks > 0) ttPumpBack();
+    return;
+  }
+  closeTopOverlayFromPop();
+}
+var daySlideTimer = null, dayResetTimer = null, dayDismissTimer = null;
+var dayClosing = false, dayPullOn = false, dayPullActive = false, dayPullDy = 0;
+function clearDaySlide(){
+  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
+  var dp = $('dayPanel');
+  if(dp && dp.classList) dp.classList.remove('slide-next', 'slide-prev');
+}
+/* sign > 0: 다음 날(오른쪽에서), sign < 0: 전날(왼쪽에서) 미끄러져 들어온다 */
+function playDaySlide(sign){
+  var dp = $('dayPanel');
+  if(!dp || !dp.classList) return;
+  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
+  dp.classList.remove('slide-next', 'slide-prev');
+  void dp.offsetWidth;                 /* 같은 모션을 연이어 다시 재생하려면 리플로우 */
+  dp.classList.add(sign > 0 ? 'slide-next' : 'slide-prev');
+  daySlideTimer = setTimeout(clearDaySlide, 260);   /* animationend가 끊겨도 안전하게 풀리도록 */
+}
+function setDayPanelPull(dy){
+  var dp = $('dayPanel'), bd = $('dayBackdrop');
+  if(dp && dp.style){
+    dp.classList.add('day-dragging');
+    dp.style.transition = 'none';
+    dp.style.transform = dy > 0 ? 'translateY(' + Math.round(dy) + 'px)' : '';
+  }
+  if(bd && bd.style){
+    var h = Math.max(1, window.innerHeight || 800);
+    bd.style.transition = 'none';
+    bd.style.opacity = String(Math.max(0, Math.min(1, 1 - Math.max(0, dy) / (h * 0.86))));
+  }
+}
+function resetDayPanelPull(){
+  var dp = $('dayPanel'), bd = $('dayBackdrop');
+  if(!dp) return;
+  if(dayResetTimer){ clearTimeout(dayResetTimer); dayResetTimer = null; }
+  dp.classList.remove('day-dragging');
+  dp.classList.add('day-static');   /* 놓은 뒤 daySheetIn 등장 애니메이션이 다시 재생되지 않게 */
+  if(dp.style){
+    dp.style.transition = 'transform .18s cubic-bezier(.22,1,.36,1)';
+    dp.style.transform = 'translateY(0)';
+  }
+  if(bd && bd.style){ bd.style.transition = ''; bd.style.opacity = ''; }
+  dayResetTimer = setTimeout(function(){
+    dayResetTimer = null;
+    var d2 = $('dayPanel');
+    if(d2 && d2.style){ d2.style.transition = ''; d2.style.transform = ''; }
+  }, 220);
+}
+function finishDayDismiss(){
+  if(!dayClosing) return;
+  dayClosing = false;
+  if(dayDismissTimer){ clearTimeout(dayDismissTimer); dayDismissTimer = null; }
+  dayPullOn = false; dayPullActive = false; dayPullDy = 0;
+  closeMobileDaySheet();
+}
+/* 아래로 쓸어내려 닫기: 시트를 화면 밖으로 미끄러뜨린 뒤 closeMobileDaySheet */
+function dismissDayPanel(){
+  var dp = $('dayPanel'), bd = $('dayBackdrop');
+  if(!dp || !dp.classList.contains('mobile-open')){ closeMobileDaySheet(); return; }
+  dayClosing = true;
+  if(dayResetTimer){ clearTimeout(dayResetTimer); dayResetTimer = null; }
+  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
+  dp.classList.remove('slide-next', 'slide-prev');
+  dp.classList.add('day-dragging');
+  dp.classList.add('day-static');
+  if(dp.style){
+    dp.style.transition = 'transform .2s cubic-bezier(.22,.9,.3,1)';
+    dp.style.transform = 'translateY(100%)';
+  }
+  if(bd && bd.style){ bd.style.transition = ''; bd.style.opacity = '0'; }
+  if(dayDismissTimer) clearTimeout(dayDismissTimer);
+  dayDismissTimer = setTimeout(finishDayDismiss, 220);   /* transitionend가 안 와도 닫히게 */
+}
+/* 모바일: 날짜 칸을 누르면 하루 시간표(.day-head·#allDay·#tlScroll)가 바텀시트로 올라온다 */
 function openMobileDaySheet(dateStr){
   if(isDateStr(dateStr)) selectDate(dateStr, { fromGrid: true, noScroll: true });
   var dp = $('dayPanel'), bd = $('dayBackdrop');
+  clearDaySlide();
+  if(dp){
+    dp.classList.remove('day-static', 'day-dragging');
+    if(dp.style){ dp.style.transition = ''; dp.style.transform = ''; }
+  }
+  if(bd && bd.style){ bd.style.transition = ''; bd.style.opacity = ''; }
   if(bd) bd.classList.add('open');
   if(dp) dp.classList.add('mobile-open');
   state.daySheetOpen = true;
   state.lastScrollSel = null;
   maybeScrollTimeline();
+  pushOverlayLayer('dayPanel');   /* 뒤로가기로 닫을 수 있도록 history 항목 쌓기 */
 }
 function closeMobileDaySheet(){
   var dp = $('dayPanel'), bd = $('dayBackdrop');
-  if(dp) dp.classList.remove('mobile-open');
-  if(bd) bd.classList.remove('open');
+  if(daySlideTimer){ clearTimeout(daySlideTimer); daySlideTimer = null; }
+  if(dayResetTimer){ clearTimeout(dayResetTimer); dayResetTimer = null; }
+  if(dayDismissTimer){ clearTimeout(dayDismissTimer); dayDismissTimer = null; }
+  dayClosing = false; dayPullOn = false; dayPullActive = false; dayPullDy = 0;
+  if(dp){
+    dp.classList.remove('mobile-open', 'slide-next', 'slide-prev', 'day-dragging', 'day-static');
+    if(dp.style){ dp.style.transition = ''; dp.style.transform = ''; }
+  }
+  if(bd){ bd.classList.remove('open'); if(bd.style){ bd.style.transition = ''; bd.style.opacity = ''; } }
   state.daySheetOpen = false;
+  ttPopClosedLayers(['dayPanel']);   /* UI로 닫았으면 history 항목 되돌리기 (popstate로 닫는 중이면 스택만 정리) */
 }
 /* 보기 전환: 월간 ↔ 주간 */
 function setView(view){
@@ -2052,6 +2246,7 @@ function openSheet(id){
   w.classList.add('open');
   w.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
+  pushOverlayLayer(id);   /* 뒤로가기로 닫을 수 있도록 history 항목 쌓기 */
 }
 function closeSheet(id){
   var w = $(id);
@@ -2059,13 +2254,17 @@ function closeSheet(id){
   w.classList.remove('open');
   w.setAttribute('aria-hidden', 'true');
   if(!document.querySelector('.sheet-wrap.open')) document.body.style.overflow = '';
+  ttPopClosedLayers([id]);   /* UI로 닫았으면 history 항목 되돌리기 (popstate로 닫는 중이면 스택만 정리) */
 }
 function closeAllSheets(){
+  var closed = [];
   Array.prototype.forEach.call(document.querySelectorAll('.sheet-wrap.open'), function(w){
+    if(w && w.id) closed.push(w.id);
     w.classList.remove('open');
     w.setAttribute('aria-hidden', 'true');
   });
   document.body.style.overflow = '';
+  ttPopClosedLayers(closed);
 }
 
 function roundNowToHalf(){
@@ -3806,23 +4005,79 @@ function bind(){
   $('dayCloseBtn').addEventListener('click', closeMobileDaySheet);
   $('dayBackdrop').addEventListener('click', closeMobileDaySheet);
 
-  /* 모바일 하루 시간표 팝업: 좌우로 스와이프해 전날 ↔ 다음 날 */
+  /* 모바일 하루 시간표 팝업: 좌우로 스와이프해 전날 ↔ 다음 날, 아래로 당겨 닫기 */
   var dayPanelEl = $('dayPanel');
   var daySwipeX = 0, daySwipeY = 0, daySwipeOn = false;
   function daySwipeBlocked(){
+    if(dayClosing) return true;
     if(!state.daySheetOpen || !dayPanelEl.classList.contains('mobile-open')) return true;
     if(document.querySelector('.sheet-wrap.open')) return true;   /* 편집·확인 시트가 위에 열려 있으면 무시 */
     return false;
   }
+  /* 아래로 당겨 닫기 허용 영역: .day-head, 또는 #tlScroll이 맨 위(scrollTop <= 0)일 때, 또는 맨 위 손잡이 영역 */
+  function dayPullAllowed(e){
+    var t = e && e.target;
+    if(!t || !t.closest) return false;
+    if(t.closest('.day-head')) return true;
+    if(t.closest('#tlScroll')){
+      var sc = $('tlScroll');
+      return !sc || (Number(sc.scrollTop) || 0) <= 0;
+    }
+    if(t === dayPanelEl){
+      var rect = dayPanelEl.getBoundingClientRect ? dayPanelEl.getBoundingClientRect() : { top: 0 };
+      var cy = (e.touches && e.touches[0]) ? e.touches[0].clientY : 0;
+      return (Number(cy) - (Number(rect.top) || 0)) <= 52;
+    }
+    return false;
+  }
   dayPanelEl.addEventListener('touchstart', function(e){
     if(daySwipeBlocked()) return;
-    if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; return; }
+    if(!e.touches || e.touches.length !== 1){ daySwipeOn = false; dayPullOn = false; return; }
     daySwipeOn = true;
     daySwipeX = e.touches[0].clientX;
     daySwipeY = e.touches[0].clientY;
+    dayPullActive = false;
+    dayPullDy = 0;
+    if(dayResetTimer){
+      clearTimeout(dayResetTimer); dayResetTimer = null;
+      if(dayPanelEl.style){ dayPanelEl.style.transition = ''; dayPanelEl.style.transform = ''; }
+    }
+    dayPullOn = dayPullAllowed(e);
   }, { passive: true });
-  dayPanelEl.addEventListener('touchcancel', function(){ daySwipeOn = false; }, { passive: true });
+  dayPanelEl.addEventListener('touchmove', function(e){
+    if(!dayPullOn || dayClosing) return;
+    if(!e.touches || e.touches.length !== 1){ dayPullOn = false; dayPullActive = false; return; }
+    var t = e.touches[0];
+    var dx = t.clientX - daySwipeX, dy = t.clientY - daySwipeY;
+    if(dy <= 0 || dy <= Math.abs(dx) * 1.3){
+      /* 가로 스와이프(날짜 이동) 후보이거나 위로 미는 중이면 시트를 따라 내리지 않는다 */
+      if(dayPullActive){ dayPullActive = false; dayPullDy = 0; resetDayPanelPull(); }
+      return;
+    }
+    if(!dayPullActive){
+      if(dy < 10) return;               /* 손떨림 무시 */
+      dayPullActive = true;
+      daySwipeOn = false;               /* 이 터치는 날짜 이동이 아니라 아래로 당기기 */
+    }
+    if(e.cancelable !== false && e.preventDefault) e.preventDefault();   /* 세로 스크롤 대신 시트가 손가락을 따라 내려오게 */
+    dayPullDy = dy;
+    setDayPanelPull(dy);
+  }, { passive: false });
+  dayPanelEl.addEventListener('touchcancel', function(){
+    daySwipeOn = false;
+    if(dayPullActive){ dayPullActive = false; dayPullDy = 0; resetDayPanelPull(); }
+    dayPullOn = false;
+  }, { passive: true });
   dayPanelEl.addEventListener('touchend', function(e){
+    if(dayPullActive){
+      var pt = e.changedTouches && e.changedTouches[0];
+      var pdy = pt ? pt.clientY - daySwipeY : dayPullDy;
+      dayPullActive = false; dayPullOn = false; dayPullDy = 0;
+      if(!daySwipeBlocked() && pdy >= 72){ dismissDayPanel(); return; }
+      resetDayPanelPull();              /* 72px 미만: 제자리로 스프링백하고 팝업 유지 */
+      return;
+    }
+    dayPullOn = false;
     if(!daySwipeOn) return;
     daySwipeOn = false;
     if(daySwipeBlocked()) return;
@@ -3834,7 +4089,18 @@ function bind(){
     if(!isDateStr(next)) return;
     state.lastScrollSel = null;
     selectDate(next);
+    playDaySlide(dx < 0 ? 1 : -1);      /* 다음 날은 오른쪽에서, 전날은 왼쪽에서 미끄러져 들어온다 */
   }, { passive: true });
+  dayPanelEl.addEventListener('animationend', function(e){
+    var nm = e && e.animationName;
+    if(nm === 'daySlideNext' || nm === 'daySlidePrev') clearDaySlide();
+  }, { passive: true });
+  dayPanelEl.addEventListener('transitionend', function(e){
+    if(dayClosing && e && e.target === dayPanelEl && (!e.propertyName || e.propertyName === 'transform')) finishDayDismiss();
+  }, { passive: true });
+
+  /* 안드로이드 뒤로가기(브라우저 popstate): 팝업/시트가 열려 있으면 앱을 나가지 않고 가장 위의 것부터 닫는다 */
+  window.addEventListener('popstate', function(){ onTtPopState(); });
 
   /* 말로/글로 빠른 추가 */
   $('micBtn').addEventListener('click', startVoice);
