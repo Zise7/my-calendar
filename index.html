@@ -11,10 +11,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="나의 캘린더">
 <title>나의 타임트리 캘린더</title>
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-<link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f7f4ef'/%3E%3Crect x='10' y='13' width='44' height='41' rx='9' fill='%23fff' stroke='%23e2d8c9' stroke-width='2'/%3E%3Crect x='10' y='13' width='44' height='11' rx='9' fill='%23e2603f'/%3E%3Ccircle cx='23' cy='37' r='4' fill='%234A8DF0'/%3E%3Ccircle cx='33' cy='37' r='4' fill='%232FAE7E'/%3E%3Ccircle cx='43' cy='37' r='4' fill='%23E86AA0'/%3E%3Ccircle cx='23' cy='47' r='4' fill='%23E9A23B'/%3E%3C/svg%3E">
 <style>
 /* ===================== 기본 ===================== */
@@ -2652,6 +2652,95 @@ function replaceEvent(ev){
   return true;
 }
 
+/* =====================================================================
+   8-1. 되돌리기 (Ctrl+Z / Cmd+Z)
+   일정을 추가·수정·삭제·이동하기 직전의 state.events 지문을 떠 두고,
+   달라진 기존 레코드의 이전 복사본과 새로 생긴 id를 스택에 쌓는다.
+   ===================================================================== */
+var undoStack = [];
+var UNDO_MAX = 20;
+
+function cloneUndoRecord(obj){
+  try{ return JSON.parse(JSON.stringify(obj)); }catch(e){ return null; }
+}
+/* 변경 직전의 전체 레코드 복사본(id → 복사본) */
+function captureUndoSnapshot(){
+  var map = {};
+  state.events.forEach(function(e){
+    var c = cloneUndoRecord(e);
+    if(c) map[e.id] = c;
+  });
+  return map;
+}
+/* 변경 후 호출: 달라진 기존 레코드의 이전 복사본(before)과 새로 만든 id(createdIds)를 모아 쌓는다 */
+function pushUndo(snapshot, label, desc){
+  if(!snapshot) return false;
+  var before = [];
+  var createdIds = [];
+  var seen = {};
+  state.events.forEach(function(e){
+    seen[e.id] = true;
+    if(!Object.prototype.hasOwnProperty.call(snapshot, e.id)){ createdIds.push(e.id); return; }
+    if(JSON.stringify(snapshot[e.id]) !== JSON.stringify(e)) before.push(snapshot[e.id]);
+  });
+  Object.keys(snapshot).forEach(function(id){
+    if(!seen[id]) before.push(snapshot[id]);   /* 배열에서 사라진 레코드도 되살릴 수 있게 */
+  });
+  if(!before.length && !createdIds.length) return false;
+  undoStack.push({
+    before: before,
+    createdIds: createdIds,
+    label: label || '변경',
+    desc: desc || ''
+  });
+  while(undoStack.length > UNDO_MAX) undoStack.shift();
+  return true;
+}
+function undoToastText(entry){
+  var name = entry.desc ? ' ' + entry.desc : '';
+  return '되돌렸어요:' + name + ' ' + entry.label + ' 취소';
+}
+/* 스택 맨 위(가장 최근 변경)를 되돌린다. 새로 만든 일정은 소프트 삭제, 바뀐/지운 일정은 이전 복사본으로 복원 */
+function undoLast(){
+  if(!undoStack.length){
+    toast('더 이상 되돌릴 내역이 없어요');
+    return false;
+  }
+  var entry = undoStack.pop();
+  var stamp = Date.now();
+  entry.createdIds.forEach(function(id){
+    state.events = state.events.map(function(x){
+      if(x.id === id) return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+      return x;
+    });
+  });
+  entry.before.forEach(function(rec){
+    var copy = cloneUndoRecord(rec);
+    if(!copy) return;
+    copy.updatedAt = stamp;
+    var restored = normalizeEvent(copy);
+    if(restored) replaceEvent(restored);
+  });
+  saveEvents();
+  renderAll();
+  toast(undoToastText(entry));
+  if(typeof autoSync === 'function') autoSync();
+  return true;
+}
+/* 글자를 입력하는 칸에서는 기존 글자 되돌리기(Ctrl+Z)가 그대로 동작하도록 가로채지 않는다 */
+function isUndoTypingTarget(t){
+  if(!t) return false;
+  var tag = String(t.tagName || '').toUpperCase();
+  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if(t.isContentEditable) return true;
+  if(t.closest && t.closest('input, textarea, select, [contenteditable]')) return true;
+  return false;
+}
+function isUndoKey(e){
+  return !!(e && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey &&
+    (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ'));
+}
+
 function submitForm(e){
   e.preventDefault();
   var date = $('fDate').value;
@@ -2689,6 +2778,7 @@ function submitForm(e){
     if(state.editing && ovExclude.indexOf(state.editing) < 0) ovExclude.push(state.editing);
 
     var commitOverride = function(){
+      var undoSnap = captureUndoSnapshot();
       var stamp2 = Date.now();
       if(occDate !== origDate){
         /* 이 회차를 다른 날로 옮기면 원래 날짜는 반복에서 뺀다 */
@@ -2708,6 +2798,7 @@ function submitForm(e){
       var finalId = curOv ? curOv.id : ovId;
       replaceEvent(normalizeEvent(Object.assign({}, ovEv, { id: finalId, updatedAt: stamp2 })));
       saveEvents();
+      pushUndo(undoSnap, '수정', ovEv.title);
       closeSheet('editorWrap');
       selectAfterSave(occDate);
       toast('이 날짜만 바꿨어요 · 반복은 그대로');
@@ -2753,8 +2844,10 @@ function submitForm(e){
   if(prev && prev.recurrenceId && exclude.indexOf(prev.recurrenceId) < 0) exclude.push(prev.recurrenceId);
 
   var commitEvent = function(){
+    var undoSnap = captureUndoSnapshot();
     var isNew = replaceEvent(ev);
     saveEvents();
+    pushUndo(undoSnap, isNew ? '추가' : '수정', ev.title);
     closeSheet('editorWrap');
     selectAfterSave(ev.date);
     toast(isNew ? '일정을 저장했어요' : '일정을 수정했어요');
@@ -2799,10 +2892,12 @@ function deleteEditing(){
   if(!ev) return;
 
   function runDeleteOne(){
+    var undoSnap = captureUndoSnapshot();
     var stamp = Date.now();
     var occDate = isDateStr(state.occDate) ? state.occDate : ev.date;
     var ov = findOverride(state.seriesId, occDate);
     var seriesId = state.seriesId;
+    var delTitle = (ov && ov.title) || ev.title;   /* 화면에 보던 회차 제목(한 날짜만 바꾼 일정이 있으면 그 제목) */
     state.events = state.events.map(function(x){
       if(x.id === seriesId){
         var ex = (x.exdates || []).slice();
@@ -2813,6 +2908,7 @@ function deleteEditing(){
       return x;
     });
     saveEvents();
+    pushUndo(undoSnap, '삭제', delTitle);
     closeSheet('editorWrap');
     selectAfterSave(occDate);
     toast('이 날짜의 일정을 뺐어요 · 반복은 계속돼요');
@@ -2820,6 +2916,7 @@ function deleteEditing(){
   }
 
   function runDeleteSeries(){
+    var undoSnap = captureUndoSnapshot();
     var stamp = Date.now();
     var targetDate = state.sel;
     state.events = state.events.map(function(x){
@@ -2827,6 +2924,7 @@ function deleteEditing(){
       return x;
     });
     saveEvents();
+    pushUndo(undoSnap, '삭제', ev.title);
     closeSheet('editorWrap');
     selectAfterSave(targetDate);
     toast('반복 일정을 삭제했어요');
@@ -2834,12 +2932,14 @@ function deleteEditing(){
   }
 
   function runDeleteSingle(targetDate){
+    var undoSnap = captureUndoSnapshot();
     var stamp = Date.now();
     state.events = state.events.map(function(x){
       if(x.id === id) return Object.assign({}, x, { deleted: true, updatedAt: stamp });
       return x;
     });
     saveEvents();
+    pushUndo(undoSnap, '삭제', ev.title);
     closeSheet('editorWrap');
     selectAfterSave(targetDate);
     toast('일정을 삭제했어요');
@@ -3656,8 +3756,10 @@ function submitQuickAdd(rawText){
   });
 
   var commitQuick = function(){
+    var undoSnap = captureUndoSnapshot();
     state.events.push(ev);
     saveEvents();
+    pushUndo(undoSnap, '추가', ev.title);
     $('qaInput').value = '';
     showQaHint('');
     selectAfterSave(ev.date);
@@ -4031,6 +4133,7 @@ function dragMoveToast(drag, date, newStart){
 }
 
 function moveRecurringOccurrence(master, drag, targetDate, start, end){
+  var undoSnap = captureUndoSnapshot();
   var stamp = Date.now();
   var masterId = master.id;
   var origDate = drag.origDate;
@@ -4054,6 +4157,7 @@ function moveRecurringOccurrence(master, drag, targetDate, start, end){
     }));
   }
   saveEvents();
+  pushUndo(undoSnap, '이동', master.title);
   renderAll();
   toast(dragMoveToast(drag, targetDate, start));
   if(typeof autoSync === 'function') autoSync();
@@ -4075,8 +4179,10 @@ function applyDragMove(drag, t){
     end: drag.allDay ? ev.end : newEnd,
     updatedAt: Date.now()
   });
+  var undoSnap = captureUndoSnapshot();
   replaceEvent(normalizeEvent(upd));
   saveEvents();
+  pushUndo(undoSnap, '이동', ev.title);
   renderAll();
   toast(dragMoveToast(drag, t.date, newStart));
   if(typeof autoSync === 'function') autoSync();
@@ -4132,6 +4238,15 @@ function bind(){
     w.addEventListener('pointerdown', trackBackdropDown);
     w.addEventListener('mousedown', trackBackdropDown);
   });
+  /* 캡처 단계(document)에서도 기록한다: 자식 요소가 stopPropagation()으로 이벤트를 막아도
+     누르기 시작 위치(backdrop인지 시트 안인지)를 항상 정확히 붙잡는다. */
+  var SHEET_WRAP_IDS = { editorWrap: 1, syncWrap: 1, confirmWrap: 1 };
+  function trackBackdropDownCapture(e){
+    var t = e && e.target;
+    sheetBackdropDownId = (t && t.id && SHEET_WRAP_IDS[t.id] === 1 && t === $(t.id)) ? t.id : '';
+  }
+  document.addEventListener('pointerdown', trackBackdropDownCapture, true);
+  document.addEventListener('mousedown', trackBackdropDownCapture, true);
 
   /* 시트 닫기 */
   document.addEventListener('click', function(e){
@@ -4498,6 +4613,16 @@ function bind(){
     if(btn) setTimeFormat(btn.getAttribute('data-tf'));
   });
 
+  /* 키보드: Ctrl+Z / Cmd+Z → 방금 한 일정 변경 되돌리기.
+     입력칸 안이거나 팝업이 열려 있으면 가로채지 않는다(입력칸의 글자 되돌리기 보존). */
+  document.addEventListener('keydown', function(e){
+    if(!isUndoKey(e)) return;
+    if(isUndoTypingTarget(e.target)) return;
+    if(document.querySelector('.sheet-wrap.open')) return;
+    if(e.preventDefault) e.preventDefault();
+    undoLast();
+  });
+
   /* 키보드: 좌우로 하루, T 오늘 */
   document.addEventListener('keydown', function(e){
     var t = e.target;
@@ -4678,6 +4803,7 @@ window.__tt = {
   recurrenceLabel: recurrenceLabel,
   quickRecurrenceLabel: quickRecurrenceLabel,
   normalizeRecurrence: normalizeRecurrence,
+  undoLast: undoLast,
   toRow: toRow,
   fromRow: fromRow,
   parseQuickRecurrence: parseQuickRecurrence,
