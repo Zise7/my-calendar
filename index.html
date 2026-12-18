@@ -239,6 +239,9 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 
 /* ===================== 일간 패널 ===================== */
 .day-panel{min-height:0;position:relative}
+/* 모바일 하루 시간표 팝업(바텀시트) — 기본은 숨김, ≤900px에서 날짜 칸을 누르면 올라온다 */
+.day-head .day-close{display:none}
+.day-backdrop{display:none}
 .empty-hint{
   position:absolute;left:50%;bottom:18px;transform:translateX(-50%);
   background:var(--panel-soft);border:1px dashed var(--line-strong);color:var(--fg-mute);
@@ -521,6 +524,28 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .month-grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
   .day-panel{flex:none;min-height:0;overflow:visible;background:transparent;border:0;box-shadow:none;border-radius:0}
   .day-head,.allday,.tl-scroll,.empty-hint{display:none!important}
+  /* 날짜 칸을 누르면 하루 시간표가 바텀시트로 올라온다 (편집 시트 60·확인 80보다 아래인 50) */
+  .day-backdrop{display:block;position:fixed;inset:0;z-index:49;background:rgba(32,22,14,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .2s ease}
+  .day-backdrop.open{opacity:1;pointer-events:auto}
+  .day-panel.mobile-open{
+    position:fixed;left:0;right:0;bottom:0;top:auto;z-index:50;
+    display:flex;flex-direction:column;height:86dvh;max-height:86dvh;
+    padding:0 0 calc(68px + env(safe-area-inset-bottom));
+    background:var(--panel);border:1px solid var(--line);border-bottom:none;border-radius:22px 22px 0 0;
+    box-shadow:var(--shadow-lg);overflow:hidden;
+    animation:daySheetIn .24s cubic-bezier(.22,.9,.3,1);
+  }
+  @keyframes daySheetIn{from{transform:translateY(100%)}to{transform:none}}
+  .day-panel.mobile-open::before{content:"";flex:none;width:38px;height:4px;border-radius:99px;background:var(--line-strong);margin:10px auto 0}
+  .day-panel.mobile-open .quickadd,.day-panel.mobile-open .qa-hint{display:none}
+  .day-panel.mobile-open .day-head{display:flex!important;padding:8px 16px 11px}
+  .day-panel.mobile-open .day-head .btn.primary{padding:7px 11px;font-size:12px}
+  .day-panel.mobile-open .day-head .day-close{display:inline-flex;flex:none}
+  .day-panel.mobile-open .allday{display:flex!important}
+  .day-panel.mobile-open .allday[hidden]{display:none!important}
+  .day-panel.mobile-open .tl-scroll{display:block!important;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+  .day-panel.mobile-open .empty-hint{display:block!important;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100% - 40px)}
+  .day-panel.mobile-open .empty-hint[hidden]{display:none!important}
   .quickadd{
     border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);
     padding:8px 10px;
@@ -643,6 +668,18 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .pc-day-body .chip .ct{font-size:12px;font-weight:750;white-space:normal;word-break:keep-all;overflow:hidden;display:block}
   .pc-ev-time{font-size:10px;font-weight:600;color:var(--fg-soft);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
   .pc-day-body .chip .rep{font-size:9px;opacity:.8}
+  /* PC 드래그 앤 드롭: 카드/칩을 다른 날짜·시간으로 끌어 옮긴다 */
+  .month-grid .chip{cursor:grab;-webkit-user-select:none;user-select:none}
+  .pc-day-body .chip{cursor:grab}
+  .chip.dragging{opacity:.4}
+  .cell.drop-target{background:var(--accent-soft);border-color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent-line)}
+  .pc-day.drop-target .pc-day-body{background-color:rgba(226,96,63,.07)}
+  .drop-slot{position:absolute;left:3px;right:3px;border-radius:9px;border:1.5px dashed var(--accent);background:rgba(226,96,63,.14);pointer-events:none;z-index:5}
+  .drag-ghost{position:fixed;left:0;top:0;z-index:95;pointer-events:none;padding:4px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line-strong);box-shadow:var(--shadow);font-size:11.5px;font-weight:750;color:var(--fg);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drag-tip{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:96;pointer-events:none;background:var(--accent);color:var(--accent-ink);padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:750;box-shadow:var(--shadow);opacity:0;transition:opacity .12s;white-space:nowrap}
+  .drag-tip.show{opacity:1}
+  body.dragging-event{cursor:grabbing}
+  body.dragging-event .chip{cursor:grabbing}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
@@ -690,6 +727,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
           <div class="day-sub" id="daySub">2026년 · 일정 없음</div>
         </div>
         <button class="btn primary" id="addBtn">＋ 일정</button>
+        <button type="button" class="icon-btn day-close" id="dayCloseBtn" aria-label="하루 시간표 닫기">✕</button>
       </div>
       <div class="quickadd" id="quickAddBar">
         <button type="button" class="qa-mic" id="micBtn" aria-label="말로 일정 추가" aria-pressed="false" title="말로 일정 추가">
@@ -713,6 +751,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
 </div>
 
 <button class="fab" id="fab" aria-label="일정 추가">＋</button>
+<div class="day-backdrop" id="dayBackdrop" aria-hidden="true"></div>
 
 <!-- ===== 일정 편집 시트 ===== -->
 <div class="sheet-wrap" id="editorWrap" aria-hidden="true">
@@ -1098,6 +1137,7 @@ var state = {
   occDate: '',
   scope: 'all',
   formDate0: '',
+  daySheetOpen: false,
   endTouched: false,
   daysTouched: false,
   monthDayTouched: false
@@ -1835,12 +1875,22 @@ function selectDate(dateStr, opt){
   state.y = d.getFullYear();
   state.m = d.getMonth();
   renderAll();
-  if(!opt || !opt.noScroll){
-    if(window.innerWidth <= 900 && opt && opt.fromGrid){
-      var dp = $('dayPanel');
-      if(dp && dp.scrollIntoView) dp.scrollIntoView({ behavior:'smooth', block:'start' });
-    }
-  }
+}
+/* 모바일: 날짜 칸을 누르면 하루 시간표(#dayHead·#allDay·#tlScroll)가 바텀시트로 올라온다 */
+function openMobileDaySheet(dateStr){
+  if(isDateStr(dateStr)) selectDate(dateStr, { fromGrid: true, noScroll: true });
+  var dp = $('dayPanel'), bd = $('dayBackdrop');
+  if(bd) bd.classList.add('open');
+  if(dp) dp.classList.add('mobile-open');
+  state.daySheetOpen = true;
+  state.lastScrollSel = null;
+  maybeScrollTimeline();
+}
+function closeMobileDaySheet(){
+  var dp = $('dayPanel'), bd = $('dayBackdrop');
+  if(dp) dp.classList.remove('mobile-open');
+  if(bd) bd.classList.remove('open');
+  state.daySheetOpen = false;
 }
 /* 보기 전환: 월간 ↔ 주간 */
 function setView(view){
@@ -3343,6 +3393,262 @@ function setupManifest(){
 /* =====================================================================
    14. 이벤트 연결
    ===================================================================== */
+/* =====================================================================
+   PC 드래그 앤 드롭 — 일정 카드·칩을 다른 날짜/시간으로 옮기기
+   Pointer Events + 5px 임계값: 짧게 누르면(클릭) 그대로 편집 시트가 열린다.
+   ===================================================================== */
+var DRAG_THRESHOLD = 5;
+var dragState = null;
+var dragPreview = null;
+var dragClickBlockedAt = 0;
+
+function isDragClickBlocked(){
+  return dragClickBlockedAt > 0 && (Date.now() - dragClickBlockedAt) < 600;
+}
+
+function onGridPointerDown(e){
+  dragClickBlockedAt = 0;                 /* 새 포인터 제스처: 이전 드래그의 클릭 차단 해제 */
+  if(!isPc()) return;
+  if(e.button != null && e.button !== 0) return;   /* 왼쪽 버튼·주 포인터만 */
+  var t = e.target;
+  if(!t || !t.closest) return;
+  var card = t.closest('[data-eid]');
+  if(!card) return;
+  var id = card.getAttribute('data-eid');
+  var ev = findEvent(id);
+  if(!ev) return;
+  var odate = card.getAttribute('data-odate');
+  if(!isDateStr(odate)) odate = '';
+  var origDate = ev.recurrence ? (odate || ev.date) : ev.date;
+  dragState = {
+    phase: 'pending',
+    pointerId: e.pointerId,
+    eid: id,
+    odate: odate,
+    recurring: !!ev.recurrence,
+    origDate: origDate,
+    origStart: ev.start,
+    origEnd: ev.end,
+    allDay: !!ev.allDay,
+    dur: durationMin(ev),
+    startX: Number(e.clientX) || 0,
+    startY: Number(e.clientY) || 0,
+    card: card,
+    title: ev.title || '',
+    target: null
+  };
+}
+
+function resolveDragTarget(drag, e){
+  var el = e && e.target;
+  if(document.elementFromPoint && e){
+    var cx = Number(e.clientX), cy = Number(e.clientY);
+    if(isFinite(cx) && isFinite(cy)){
+      try{ var hit = document.elementFromPoint(cx, cy); if(hit) el = hit; }catch(err){}
+    }
+  }
+  if(!el || !el.closest) return null;
+  var cell = el.closest('.cell');
+  var cellPc = !!(cell && cell.classList && cell.classList.contains('pc-day'));
+  if(drag.allDay){
+    if(cellPc) return { kind: 'allday', date: cell.getAttribute('data-date'), cell: cell };
+    if(cell && !cellPc) return { kind: 'month', date: cell.getAttribute('data-date'), cell: cell };
+    return null;
+  }
+  var body = el.closest('.pc-day-body');
+  if(body){
+    var pdate = body.getAttribute('data-pc-date');
+    if(!isDateStr(pdate) && cell) pdate = cell.getAttribute('data-date');
+    if(!isDateStr(pdate)) return null;
+    var rect = body.getBoundingClientRect ? body.getBoundingClientRect() : { top: 0 };
+    var y = (Number(e.clientY) || 0) - (Number(rect.top) || 0);
+    var snapped = Math.round((y / HOUR_H) * 60 / 30) * 30;   /* 30분 단위 스냅 */
+    var maxStart = Math.max(0, 1439 - drag.dur);
+    var alignedMax = Math.floor(maxStart / 30) * 30;
+    var startMin = Math.max(0, Math.min(alignedMax, snapped));
+    var endMin = Math.min(1439, startMin + drag.dur);
+    return { kind: 'week', date: pdate, start: hhmm(startMin), end: hhmm(endMin), startMin: startMin, cell: cell, body: body };
+  }
+  if(cell && !cellPc && state.view === 'month'){
+    return { kind: 'month', date: cell.getAttribute('data-date'), cell: cell };
+  }
+  return null;
+}
+
+function dragTargetText(drag, t){
+  var d = parseYMD(t.date);
+  var when = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  if(drag.allDay || t.kind === 'allday') return when + ' · 종일';
+  if(t.start) return when + ' · ' + timeRange(t.start, t.end);
+  return when;
+}
+
+function startDragVisual(drag){
+  if(drag.card && drag.card.classList) drag.card.classList.add('dragging');
+  var tip = null, ghost = null;
+  if(document.createElement){
+    tip = document.createElement('div');
+    tip.className = 'drag-tip';
+    ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.textContent = drag.title || '일정';
+    if(document.body && document.body.appendChild){
+      document.body.appendChild(tip);
+      document.body.appendChild(ghost);
+    }
+  }
+  dragPreview = { tip: tip, ghost: ghost, cell: null, slot: null, slotBody: null, target: null };
+  if(document.body && document.body.classList) document.body.classList.add('dragging-event');
+}
+
+function updateDragVisual(drag, e){
+  if(!dragPreview) return;
+  var x = Number(e.clientX) || 0, y = Number(e.clientY) || 0;
+  var t = resolveDragTarget(drag, e);
+  drag.target = t;
+  if(dragPreview.ghost && dragPreview.ghost.style){
+    dragPreview.ghost.style.left = (x + 12) + 'px';
+    dragPreview.ghost.style.top = (y + 12) + 'px';
+  }
+  var nextCell = t && t.cell ? t.cell : null;
+  if(dragPreview.cell && dragPreview.cell !== nextCell && dragPreview.cell.classList) dragPreview.cell.classList.remove('drop-target');
+  dragPreview.cell = nextCell;
+  if(nextCell && nextCell.classList) nextCell.classList.add('drop-target');
+  if(dragPreview.tip){
+    if(t){ dragPreview.tip.textContent = dragTargetText(drag, t) + '로 옮기기'; if(dragPreview.tip.classList) dragPreview.tip.classList.add('show'); }
+    else { dragPreview.tip.textContent = ''; if(dragPreview.tip.classList) dragPreview.tip.classList.remove('show'); }
+  }
+  /* 주간 시간표: 드롭될 시간 자리에 점선 미리보기 */
+  if(t && t.kind === 'week'){
+    if(!dragPreview.slot || dragPreview.slotBody !== t.body){
+      if(dragPreview.slot && dragPreview.slot.remove) dragPreview.slot.remove();
+      dragPreview.slot = null;
+      dragPreview.slotBody = t.body;
+      if(document.createElement){
+        var slot = document.createElement('div');
+        slot.className = 'drop-slot';
+        if(t.body && t.body.appendChild) t.body.appendChild(slot);
+        dragPreview.slot = slot;
+      }
+    }
+    if(dragPreview.slot && dragPreview.slot.style){
+      dragPreview.slot.style.top = (t.startMin / 60 * HOUR_H) + 'px';
+      dragPreview.slot.style.height = Math.max(20, drag.dur / 60 * HOUR_H - 2) + 'px';
+    }
+  }else if(dragPreview.slot){
+    if(dragPreview.slot.remove) dragPreview.slot.remove();
+    dragPreview.slot = null; dragPreview.slotBody = null;
+  }
+}
+
+function clearDragVisual(){
+  if(dragPreview){
+    if(dragPreview.cell && dragPreview.cell.classList) dragPreview.cell.classList.remove('drop-target');
+    if(dragPreview.tip && dragPreview.tip.remove) dragPreview.tip.remove();
+    if(dragPreview.ghost && dragPreview.ghost.remove) dragPreview.ghost.remove();
+    if(dragPreview.slot && dragPreview.slot.remove) dragPreview.slot.remove();
+  }
+  dragPreview = null;
+  if(document.body && document.body.classList) document.body.classList.remove('dragging-event');
+  if(dragState && dragState.card && dragState.card.classList) dragState.card.classList.remove('dragging');
+}
+
+function onDragPointerMove(e){
+  if(!dragState) return;
+  if(dragState.pointerId != null && e.pointerId != null && e.pointerId !== dragState.pointerId) return;
+  var dx = (Number(e.clientX) || 0) - dragState.startX;
+  var dy = (Number(e.clientY) || 0) - dragState.startY;
+  if(dragState.phase === 'pending'){
+    if(Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+    if(!isPc()){ dragState = null; return; }
+    dragState.phase = 'dragging';
+    startDragVisual(dragState);
+  }
+  if(e.preventDefault) e.preventDefault();
+  updateDragVisual(dragState, e);
+}
+
+function onDragPointerUp(e){
+  if(!dragState) return;
+  if(dragState.pointerId != null && e.pointerId != null && e.pointerId !== dragState.pointerId) return;
+  var drag = dragState;
+  if(drag.phase !== 'dragging'){ dragState = null; return; }   /* 클릭: 기존 클릭 핸들러가 편집 시트를 연다 */
+  var t = resolveDragTarget(drag, e);
+  clearDragVisual();
+  dragState = null;
+  dragClickBlockedAt = Date.now();      /* 드래그 직후 따라오는 클릭은 무시 */
+  if(!t) return;
+  applyDragMove(drag, t);
+}
+
+function onDragPointerCancel(e){
+  if(!dragState) return;
+  if(dragState.pointerId != null && e && e.pointerId != null && e.pointerId !== dragState.pointerId) return;
+  clearDragVisual();
+  dragState = null;
+}
+
+function dragMoveToast(drag, date, newStart){
+  var d = parseYMD(date);
+  var when = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  if(drag.allDay) return when + '로 옮겼어요';
+  if(date !== drag.origDate && newStart === drag.origStart) return when + '로 옮겼어요';
+  return when + ' ' + fmtTime(newStart) + '로 옮겼어요';
+}
+
+function moveRecurringOccurrence(master, drag, targetDate, start, end){
+  var stamp = Date.now();
+  var masterId = master.id;
+  var origDate = drag.origDate;
+  /* 원래 반복일에서 이 회차만 빼기 */
+  state.events = state.events.map(function(x){
+    if(x.id === masterId){
+      return Object.assign({}, x, { exdates: normalizeDates((x.exdates || []).concat([origDate])), updatedAt: stamp });
+    }
+    return x;
+  });
+  /* 대상 날짜에 이 시리즈의 '이 날짜만' 일정이 이미 있으면 갱신, 없으면 새로 만든다 */
+  var existing = findOverride(masterId, targetDate);
+  if(existing){
+    existing.start = start; existing.end = end; existing.allDay = !!drag.allDay; existing.updatedAt = stamp;
+  }else{
+    state.events.push(normalizeEvent({
+      id: uid(), date: targetDate, start: start, end: end,
+      allDay: !!drag.allDay, color: master.color, title: master.title, memo: master.memo || '',
+      autoTitle: !!master.autoTitle, recurrence: null, recurrenceId: masterId,
+      deleted: false, updatedAt: stamp
+    }));
+  }
+  saveEvents();
+  renderAll();
+  toast(dragMoveToast(drag, targetDate, start));
+  if(typeof autoSync === 'function') autoSync();
+  return true;
+}
+
+function applyDragMove(drag, t){
+  if(!t || !isDateStr(t.date)) return false;
+  var ev = findEvent(drag.eid);
+  if(!ev) return false;
+  var newStart = drag.allDay ? '00:00' : (t.start || drag.origStart);
+  var newEnd = drag.allDay ? '23:59' : (t.end || drag.origEnd);
+  if(t.date === drag.origDate && newStart === drag.origStart && newEnd === drag.origEnd) return false;
+  if(drag.recurring && ev.recurrence) return moveRecurringOccurrence(ev, drag, t.date, newStart, newEnd);
+  /* 단일 일정(또는 한 날짜만 바꾼 일정): 날짜·시간 직접 변경 */
+  var upd = Object.assign({}, ev, {
+    date: t.date,
+    start: drag.allDay ? ev.start : newStart,
+    end: drag.allDay ? ev.end : newEnd,
+    updatedAt: Date.now()
+  });
+  replaceEvent(normalizeEvent(upd));
+  saveEvents();
+  renderAll();
+  toast(dragMoveToast(drag, t.date, newStart));
+  if(typeof autoSync === 'function') autoSync();
+  return true;
+}
+
 function bind(){
   $('prevBtn').addEventListener('click', function(){ stepView(-1); });
   $('nextBtn').addEventListener('click', function(){ stepView(1); });
@@ -3372,8 +3678,18 @@ function bind(){
   $('pcAddBtn').addEventListener('click', function(){ openEditor(null, { date: state.sel }); });
   $('qaPlusBtn').addEventListener('click', function(){ openEditor(null, { date: state.sel }); });
 
+  /* PC 드래그 앤 드롭 */
+  $('monthGrid').addEventListener('pointerdown', onGridPointerDown);
+  document.addEventListener('pointermove', onDragPointerMove);
+  document.addEventListener('pointerup', onDragPointerUp);
+  document.addEventListener('pointercancel', onDragPointerCancel);
+
   /* 시트 닫기 */
   document.addEventListener('click', function(e){
+    if(isDragClickBlocked()){
+      var gEl = e.target && e.target.closest ? (e.target.closest('[data-eid]') || e.target.closest('.cell') || e.target.closest('#monthGrid')) : null;
+      if(gEl) return;                    /* 드래그 직후 달력에서 따라오는 클릭 무시 */
+    }
     var closer = e.target.closest('[data-close]');
     if(closer){ closeSheet(closer.getAttribute('data-close')); return; }
     if(e.target.classList && e.target.classList.contains('sheet-wrap')){ closeAllSheets(); return; }
@@ -3403,12 +3719,18 @@ function bind(){
     var cell = e.target.closest('.cell');
     if(cell){
       var cdate = cell.getAttribute('data-date');
+      /* 모바일: 날짜를 누르면 그 날짜가 선택되고 하루 시간표 팝업이 열린다 */
+      if(!isPc()){ openMobileDaySheet(cdate); return; }
       selectDate(cdate, { fromGrid: true });
       /* PC 월간: 날짜를 누르면 그 날짜로 일정 추가 시트를 바로 연다 */
-      if(state.view === 'month' && isPc() && isDateStr(cdate)) openEditor(null, { date: cdate });
+      if(state.view === 'month' && isDateStr(cdate)) openEditor(null, { date: cdate });
       return;
     }
   });
+
+  /* 모바일 하루 시간표 팝업 닫기 */
+  $('dayCloseBtn').addEventListener('click', closeMobileDaySheet);
+  $('dayBackdrop').addEventListener('click', closeMobileDaySheet);
 
   /* 말로/글로 빠른 추가 */
   $('micBtn').addEventListener('click', startVoice);
@@ -3419,6 +3741,7 @@ function bind(){
 
   /* PC 주간 시간표: 빈 시간 칸 클릭 → 그 날짜·시각으로 일정 추가 */
   $('monthGrid').addEventListener('click', function(e){
+    if(isDragClickBlocked()) return;     /* 드래그를 마친 포인터의 클릭은 새 일정으로 열지 않는다 */
     var t = e.target;
     var slot = t && t.closest ? t.closest('.pc-day-body') : null;
     if(!slot) return;
@@ -3437,7 +3760,11 @@ function bind(){
   $('monthGrid').addEventListener('keydown', function(e){
     if(e.key === 'Enter' || e.key === ' '){
       var cell = e.target.closest('.cell');
-      if(cell){ e.preventDefault(); selectDate(cell.getAttribute('data-date'), { fromGrid: true }); }
+      if(cell){
+        e.preventDefault();
+        if(!isPc()) openMobileDaySheet(cell.getAttribute('data-date'));
+        else selectDate(cell.getAttribute('data-date'), { fromGrid: true });
+      }
     }
   });
 
@@ -3526,7 +3853,7 @@ function bind(){
     var y = e.clientY - rect.top;
     var total = Math.round((y / HOUR_H) * 60 / 30) * 30;
     total = Math.max(0, Math.min(23 * 60, total));
-    openEditor(null, { start: hhmm(total), end: hhmm(total + 60) });
+    openEditor(null, { date: state.sel, start: hhmm(total), end: hhmm(total + 60) });
   });
 
   /* 설정 시트 */
@@ -3569,6 +3896,8 @@ function bind(){
     var t = e.target;
     if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if(document.querySelector('.sheet-wrap.open')) return;
+    if(e.key === 'Escape' && dragState){ onDragPointerCancel(); return; }
+    if(e.key === 'Escape' && state.daySheetOpen){ e.preventDefault(); closeMobileDaySheet(); return; }
     if(e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
       var d = parseYMD(state.sel);
       var next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (e.key === 'ArrowLeft' ? -1 : 1));
@@ -3601,7 +3930,10 @@ function bind(){
   var rt = null;
   window.addEventListener('resize', function(){
     clearTimeout(rt);
-    rt = setTimeout(function(){ renderAll(); }, 180);
+    rt = setTimeout(function(){
+      if(isPc() && state.daySheetOpen) closeMobileDaySheet();
+      renderAll();
+    }, 180);
   });
 
   /* 다크모드 자동 감지 */
@@ -3705,6 +4037,8 @@ window.__tt = {
   fmtTime: fmtTime,
   eventLabel: eventLabel,
   setView: setView,
+  openMobileDaySheet: openMobileDaySheet,
+  closeMobileDaySheet: closeMobileDaySheet,
   setTimeFormat: setTimeFormat,
   weekRangeLabel: weekRangeLabel,
   state: state
