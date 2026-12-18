@@ -897,7 +897,7 @@ function fmtPretty(t){
   var hh = h % 12; if(hh === 0) hh = 12;
   return ap + ' ' + hh + '시' + (mi ? ' ' + mi + '분' : '');
 }
-/* 시간 표시 형식에 맞춘 짧은 시각 — 4시 / 오후 4시 / 16:00 */
+/* 시간 표시 형식에 맞춘 짧은 시각 — 4시 / 4시반 / 4:15 / 오후 4시 / 16:00 */
 function timeFormat(){
   var f = state.settings && state.settings.timeFormat;
   return TIME_FORMATS.indexOf(f) >= 0 ? f : 'short12';
@@ -909,6 +909,7 @@ function fmtTime(t){
   var ap = h < 12 ? '오전' : '오후';
   var hh = h % 12; if(hh === 0) hh = 12;
   var head = (f === 'ampm' ? ap + ' ' : '') + hh;
+  if(mi === 30) return head + '시반';          /* 30분은 “3시반” */
   return mi ? head + ':' + pad(mi) : head + '시';
 }
 function timeRange(a, b){ return fmtTime(a) + ' – ' + fmtTime(b); }
@@ -926,6 +927,11 @@ function timeLikeTitle(title, start){
     ap + ' ' + hh + (mi ? ':' + pad(mi) : '시'),
     ap + ' ' + hh + '시' + (mi ? ' ' + mi + '분' : '')
   ];
+  if(mi === 30){
+    /* “3시반” · “오후 3시반” 표기를 자동 제목으로 알아본다 */
+    cands.push(hh + '시반', ap + ' ' + hh + '시반');
+    cands.push(hh + '시 반', ap + ' ' + hh + '시 반');
+  }
   return cands.indexOf(t) >= 0;
 }
 function durationMin(ev){
@@ -2521,15 +2527,13 @@ function koHour(h, period){
   h = Math.round(Number(h));
   if(!(h >= 0)) return 9;
   h = ((h % 24) + 24) % 24;
-  if(period === '오전') return h % 12;
+  if(period === '오전' || period === '아침') return h === 12 ? 0 : h;
   if(period === '오후') return (h % 12) + 12;
-  if(period === '아침') return h === 12 ? 12 : h;
   if(period === '점심') return h === 12 ? 12 : (h < 6 ? h + 12 : h);
   if(period === '저녁') return h === 12 ? 12 : (h < 12 ? h + 12 : h);
   if(period === '밤')   return h === 12 ? 0 : (h < 12 ? h + 12 : h);
-  /* 기간 없이 “3시”처럼 말하면 1~6시는 오후로 본다 */
-  if(h >= 1 && h <= 6) return h + 12;
-  if(h === 12) return 12;
+  /* 오전/오후를 따로 말하지 않으면 항상 오후로 본다 (“9시” → 21:00, “12시” → 12:00) */
+  if(h >= 1 && h <= 11) return h + 12;
   return h;
 }
 function koMinutes(s){
@@ -2644,7 +2648,12 @@ function parseQuickRecurrence(text){
     var after = m.index + m[0].length;
     var wd = scanQuickWeekdayList(s.slice(after));
     var end = after, days = [];
-    if(wd){ days = wd.days; end = after + wd.end; }
+    if(wd){
+      days = wd.days; end = after + wd.end;
+      /* “매주 월요일부터”처럼 요일 뒤에 붙은 시작 조사도 함께 떼어 낸다 */
+      var wpart = s.slice(end).match(/^\s*(?:부터|에서|에는|에)(?=\s|$|[,·\/])/);
+      if(wpart) end += wpart[0].length;
+    }
     return result({ freq: 'weekly', interval: 1, days: days, until: '' }, m.index, end);
   }
 
@@ -2655,20 +2664,54 @@ function parseQuickRecurrence(text){
   return null;
 }
 
-/* “오후 3시 김대원 씨 일정” → {date, start, end, title, allDay} */
+/* ---- 빠른 추가: 문장 끝 색깔 말 (“빨간색”, “파란색”…) → 카테고리 id ---- */
+var QCOLORS = [
+  ['important', ['빨간색', '빨강', '레드']],
+  ['plan',      ['파란색', '파랑', '블루']],
+  ['sport',     ['초록색', '초록', '녹색', '연두색', '그린']],
+  ['memo',      ['노란색', '노랑', '주황색', '주황', '오렌지', '옐로우']],
+  ['work',      ['보라색', '보라', '남색', '퍼플']],
+  ['meet',      ['분홍색', '분홍', '핑크색', '핑크']],
+  ['personal',  ['하늘색', '하늘', '청록색', '민트색', '민트']]
+];
+/* 문장 끝(선택적으로 “으로/로”)에 붙은 색깔 낱말만 찾는다 — “운동·약속·업무·일정” 같은 카테고리 이름은 건드리지 않음 */
+function parseQuickColor(text){
+  var s = String(text || '').trim();
+  for(var i = 0; i < QCOLORS.length; i++){
+    var words = QCOLORS[i][1];
+    for(var j = 0; j < words.length; j++){
+      var re = new RegExp('(^|[\\s,·\\/])' + words[j] + '\\s*(?:으로|로)?\\s*[.。!?~…]?\\s*$');
+      var m = s.match(re);
+      if(m) return { color: QCOLORS[i][0], rest: s.slice(0, m.index).trim() };
+    }
+  }
+  return null;
+}
+
+/* “오후 3시 김대원 씨 일정” → {date, start, end, title, allDay, color} */
 function parseQuickAdd(input, baseDateStr){
   var text = String(input == null ? '' : input).replace(/\s+/g, ' ').trim();
   var base = isDateStr(baseDateStr) ? baseDateStr : TODAY;
   var out = {
     ok: false, date: base, start: '', end: '', allDay: false,
     title: '', autoTitle: false, usedDate: false, usedTime: false,
-    recurrence: null, usedRecurrence: false
+    recurrence: null, usedRecurrence: false, color: ''
   };
   if(!text) return out;
 
   var rest = text;
+  /* ---- 색깔 (문장 끝에 말한 경우에만) ---- */
+  var qcol = parseQuickColor(rest);
+  if(qcol){ out.color = qcol.color; rest = qcol.rest; }
   var now = new Date();
   var todayStr = ymd(now);
+  /* 실제 달력에 있는 날짜인지 확인 — 2월 29일(평년) 같은 날짜가 3월 1일로 밀리지 않게 */
+  function validYMD(y, m, d){
+    if(!(y >= 1900 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    var dt = new Date(y, m - 1, d);
+    if(dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
 
   /* 종일 */
   if(/하루\s*종일|온\s*종일|종일/.test(rest)){
@@ -2684,8 +2727,13 @@ function parseQuickAdd(input, baseDateStr){
     rest = qrec.rest;
   }
 
-  /* ---- 날짜 ---- */
-  var rels = [ [/글피/, 3], [/모레/, 2], [/내일|명일/, 1], [/오늘|금일/, 0] ];
+  /* ---- 날짜 (연도 → 월·일 → 일 → 요일 순, 날짜 뒤 ‘부터/에서/에’ 조사는 함께 떼어 낸다) ---- */
+  var rels = [
+    [/글피(?:\s*(?:부터|에서|에))?/, 3],
+    [/모레(?:\s*(?:부터|에서|에))?/, 2],
+    [/(?:내일|명일)(?:\s*(?:부터|에서|에))?/, 1],
+    [/(?:오늘|금일)(?:\s*(?:부터|에서|에))?/, 0]
+  ];
   for(var i = 0; i < rels.length; i++){
     if(rels[i][0].test(rest)){
       out.date = addDaysStr(todayStr, rels[i][1]);
@@ -2695,7 +2743,7 @@ function parseQuickAdd(input, baseDateStr){
     }
   }
   if(!out.usedDate){
-    var mw = rest.match(/(다다음\s*주|이번\s*주|이번주|금주|다음\s*주|다음주|차주)\s*(일|월|화|수|목|금|토)\s*요일/);
+    var mw = rest.match(/(다다음\s*주|이번\s*주|이번주|금주|다음\s*주|다음주|차주)\s*(일|월|화|수|목|금|토)\s*요일(?:\s*(?:부터|에서|에))?/);
     if(mw){
       var dow = DOW.indexOf(mw[2]);
       var curDow = parseYMD(todayStr).getDay();
@@ -2707,38 +2755,48 @@ function parseQuickAdd(input, baseDateStr){
       rest = rest.replace(mw[0], ' ');
     }
   }
+  /* 연도가 있는 날짜(2027년 3월 1일[부터])는 “3월 1일”보다 먼저 읽는다 */
   if(!out.usedDate){
-    var md = rest.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    var my = rest.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*(?:부터|에서|에))?/);
+    if(my){
+      var cy = validYMD(Number(my[1]), Number(my[2]), Number(my[3]));
+      if(cy){ out.date = ymd(cy); out.usedDate = true; }
+      rest = rest.replace(my[0], ' ');
+    }
+  }
+  if(!out.usedDate){
+    var md = rest.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*(?:부터|에서|에))?/);
     if(md){
       var mo = Number(md[1]), da = Number(md[2]);
-      if(mo >= 1 && mo <= 12 && da >= 1 && da <= 31){
-        var cand = new Date(now.getFullYear(), mo - 1, da);
-        if(cand.getMonth() === mo - 1 && cand.getDate() === da){
-          if(ymd(cand) < todayStr) cand = new Date(now.getFullYear() + 1, mo - 1, da);  /* 지난 날짜면 내년 */
-          out.date = ymd(cand);
-          out.usedDate = true;
-        }
+      var cand = validYMD(now.getFullYear(), mo, da);
+      if(cand && ymd(cand) < todayStr){
+        /* 지난 날짜면 내년 — 내년에 그 날짜가 없으면(예: 2/29 다음 평년) 밀어 넘기지 않는다 */
+        cand = validYMD(now.getFullYear() + 1, mo, da);
       }
+      if(cand){ out.date = ymd(cand); out.usedDate = true; }
       rest = rest.replace(md[0], ' ');
     }
   }
   if(!out.usedDate){
-    var mday = rest.match(/(\d{1,2})\s*일(?!\s*(?:마다|차|째))/);
+    var mday = rest.match(/(\d{1,2})\s*일(?!\s*(?:마다|차|째))(?:\s*(?:부터|에서|에))?/);
     if(mday){
       var dnum = Number(mday[1]);
       if(dnum >= 1 && dnum <= 31){
         var b = parseYMD(base);
-        var c2 = new Date(b.getFullYear(), b.getMonth(), dnum);
-        if(c2.getMonth() !== b.getMonth()) c2 = new Date(b.getFullYear(), b.getMonth() + 1, dnum);
-        if(ymd(c2) < base) c2 = new Date(b.getFullYear(), b.getMonth() + 1, dnum);
-        out.date = ymd(c2);
-        out.usedDate = true;
+        var c2 = null;
+        for(var addM = 0; addM < 13; addM++){
+          var mm2 = (b.getMonth() + addM) % 12 + 1;
+          var yy2 = b.getFullYear() + Math.floor((b.getMonth() + addM) / 12);
+          var candD = validYMD(yy2, mm2, dnum);
+          if(candD && ymd(candD) >= base){ c2 = candD; break; }
+        }
+        if(c2){ out.date = ymd(c2); out.usedDate = true; }
       }
       rest = rest.replace(mday[0], ' ');
     }
   }
   if(!out.usedDate){
-    var mwd = rest.match(/(일|월|화|수|목|금|토)\s*요일/);
+    var mwd = rest.match(/(일|월|화|수|목|금|토)\s*요일(?:\s*(?:부터|에서|에))?/);
     if(mwd){
       var dw = DOW.indexOf(mwd[1]);
       var cb = parseYMD(base);
@@ -2853,7 +2911,8 @@ function quickToastLabel(ev){
 function submitQuickAdd(rawText){
   var text = String(rawText == null ? '' : rawText).trim();
   if(!text){ $('qaInput').focus(); return null; }
-  var p = parseQuickAdd(text, state.sel);
+  /* 날짜를 말하지 않았으면 화면에서 보고 있는 날짜(state.sel)와 관계없이 오늘(현재 주간) 기준 */
+  var p = parseQuickAdd(text, TODAY);
   if(!p.ok || (!p.start && !p.allDay && !p.title)){
     toast('날짜나 시간을 알아듣지 못했어요 · 예) 내일 오후 3시 회의');
     return null;
@@ -2865,7 +2924,7 @@ function submitQuickAdd(rawText){
   var title = autoTitle ? (allDay ? '종일' : fmtTime(start)) : p.title;
   var ev = normalizeEvent({
     id: uid(), date: p.date, start: start, end: end, allDay: allDay,
-    color: (state.settings.cats[0] && state.settings.cats[0].id) || 'plan',
+    color: p.color || (state.settings.cats[0] && state.settings.cats[0].id) || 'plan',
     title: title, memo: '', autoTitle: autoTitle,
     recurrence: p.recurrence ? normalizeRecurrence(p.recurrence, p.date) : null,
     deleted: false, updatedAt: Date.now()
