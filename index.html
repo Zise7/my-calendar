@@ -1311,9 +1311,9 @@ function occursOn(ev, dateStr){
   }
   return false;
 }
-/* 같은 날 두 일정이 시간상 겹치는가 (종일이면 항상 겹침 · 15:00–16:00과 16:00–17:00은 안 겹침) */
+/* 같은 날 두 일정이 시간상 겹치는가 (종일 일정은 시간이 없으므로 안 겹침 · 15:00–16:00과 16:00–17:00은 안 겹침) */
 function scheduleOverlap(a, b){
-  if(a.allDay || b.allDay) return true;
+  if(a.allDay || b.allDay) return false;
   return mins(a.start) < mins(b.end) && mins(a.end) > mins(b.start);
 }
 /* 새 일정(candidateEv)과 시간이 겹치는 기존 일정 회차를 날짜순으로 모은다.
