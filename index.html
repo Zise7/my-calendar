@@ -1515,7 +1515,8 @@ function recurrenceLabel(rec){
   return s;
 }
 function eventLabel(ev){
-  if(ev.allDay) return (ev.autoTitle || !ev.title || ev.title === '종일') ? '종일' : '종일 ' + ev.title;
+  /* 종일 일정은 제목만 (앞에 '종일' 접두어 없이) */
+  if(ev.allDay) return ev.title || '일정';
   /* 제목이 이미 그 시각을 적은 글자면 시간을 두 번 쓰지 않는다 (4시 4시 ✕) */
   if(ev.autoTitle || timeLikeTitle(ev.title, ev.start)) return fmtTime(ev.start);
   return fmtTime(ev.start) + ' ' + ev.title;
@@ -1594,7 +1595,7 @@ function cellHTML(d, list, maxChips, dimmed, noMore){
   var extra = list.length - maxChips;
 
   var tip = (hol ? '공휴일: ' + hol + '\n' : '') + list.map(function(ev){
-    if(ev.allDay) return (ev.autoTitle || !ev.title || ev.title === '종일') ? '종일' : '종일 ' + ev.title;
+    if(ev.allDay) return ev.title || '일정';
     return timeRange(ev.start, ev.end) + (ev.autoTitle ? '' : ' ' + ev.title);
   }).join('\n').trim();
 
@@ -1817,7 +1818,7 @@ function renderDay(){
     adBox.hidden = false;
     adBox.innerHTML = allDay.map(function(ev){
       var s = catStyle(ev.color);
-      var label = (ev.autoTitle || !ev.title || ev.title === '종일') ? '종일' : ev.title;
+      var label = ev.title || '일정';
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
       return '<button type="button" class="achip" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.bgSoft + ';color:' + s.ink + '">' +
         '<i class="dot" style="background:' + s.hex + '"></i>' + '<span>' + esc(label) + '</span></button>';
