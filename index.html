@@ -36,6 +36,7 @@ html{-webkit-text-size-adjust:100%}
   --accent-line:#f3c4b4;
   --sun:#dd5347;
   --sat:#4a7fd0;
+  --pc-now:#2fae7e;
   --shadow:0 1px 2px rgba(74,54,34,.05), 0 10px 26px -14px rgba(74,54,34,.22);
   --shadow-lg:0 18px 50px -18px rgba(40,28,16,.35);
   --r:16px;
@@ -59,6 +60,7 @@ html[data-theme="dark"]{
   --accent-line:#5b3627;
   --sun:#f08074;
   --sat:#7fa9f0;
+  --pc-now:#2a9d73;
   --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 26px -14px rgba(0,0,0,.7);
   --shadow-lg:0 18px 50px -18px rgba(0,0,0,.8);
 }
@@ -633,7 +635,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   }
   .pc-week{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
   .pc-week-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--panel)}
-  .pc-week-grid{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));min-width:0}
+  .pc-week-grid{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));min-width:0;position:relative}
+  /* PC 주간 '지금' 선·시간 배지 — PC(≥901px) 주간 시간표에서만 표시 */
+  .pc-now{position:absolute;left:0;right:0;height:0;z-index:6;pointer-events:none}
+  .pc-now-line{position:absolute;left:56px;right:0;top:0;height:1.5px;transform:translateY(-50%);background:var(--pc-now);border-radius:2px;pointer-events:none}
+  .pc-now-pill{position:absolute;left:2px;top:0;transform:translateY(-50%);background:var(--pc-now);color:#fff;font-size:10px;font-weight:800;line-height:1.35;letter-spacing:-.2px;padding:1.5px 4px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 1px 3px rgba(24,88,60,.25)}
   .pc-week-axis{display:flex;flex-direction:column;min-height:0}
   .pc-axis-head{height:46px;position:sticky;top:0;z-index:7;background:var(--panel);border-bottom:1px solid var(--line)}
   .pc-axis-ad{height:40px;position:sticky;top:46px;z-index:7;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:10.5px;font-weight:700;color:var(--fg-mute)}
@@ -1643,6 +1649,26 @@ function renderWeek(){
   $('monthLabel').textContent = window.innerWidth < 700 ? weekRangeLabelShort(cells) : full;
   $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
 }
+/* PC 주간 '지금' 선·배지 — 머리글 46px + 종일 줄 40px 아래 시간표 본문에 놓인다 */
+var PC_WEEK_BODY_TOP = 86;
+function pcNowTop(d){
+  d = d || new Date();
+  return PC_WEEK_BODY_TOP + (d.getHours() * 60 + d.getMinutes()) / 60 * HOUR_H;
+}
+function pcNowLabel(d){
+  d = d || new Date();
+  return fmtTime(hhmm(d.getHours() * 60 + d.getMinutes()));
+}
+/* 1분마다: 선 위치와 배지 시각만 갱신 (PC 주간에 '지금' 선이 없으면 아무것도 하지 않음) */
+function updatePcNow(d){
+  var el = $('pcNow');
+  if(!el) return false;
+  var n = d || new Date();
+  el.style.top = pcNowTop(n) + 'px';
+  var pill = $('pcNowPill');
+  if(pill) pill.textContent = pcNowLabel(n);
+  return true;
+}
 /* PC 주간: 7열 24시간 시간표 (날짜 머리글 + 종일 줄 + 시간 눈금 + 시간 카드) */
 function renderPcWeek(){
   var grid = $('monthGrid');
@@ -1656,6 +1682,16 @@ function renderPcWeek(){
   var axis = '';
   for(var h = 0; h < 24; h++){
     axis += '<div class="pc-hl" style="top:' + (h * HOUR_H) + 'px">' + esc(fmtTime(hhmm(h * 60))) + '</div>';
+  }
+
+  /* 지금 시각 선·배지: 표시 중인 주에 오늘이 들어 있을 때만 (PC 주간 전용) */
+  var nowD = new Date();
+  var nowHTML = '';
+  if(cells.some(function(d){ return ymd(d) === TODAY; })){
+    nowHTML = '<div class="pc-now" id="pcNow" aria-hidden="true" style="top:' + pcNowTop(nowD) + 'px">' +
+      '<div class="pc-now-line"></div>' +
+      '<div class="pc-now-pill" id="pcNowPill">' + esc(pcNowLabel(nowD)) + '</div>' +
+    '</div>';
   }
 
   var cols = cells.map(function(d){
@@ -1719,7 +1755,7 @@ function renderPcWeek(){
           '<div class="pc-axis-head"></div>' +
           '<div class="pc-axis-ad">종일</div>' +
           '<div class="pc-axis-hours">' + axis + '</div>' +
-        '</div>' + cols +
+        '</div>' + cols + nowHTML +
       '</div>' +
     '</div>' +
   '</div>';
@@ -4006,6 +4042,7 @@ function bind(){
       renderGrid();
     }
     if(state.sel === TODAY) renderDay();
+    updatePcNow(n);
   }, 60000);
 }
 
@@ -4086,6 +4123,9 @@ window.__tt = {
   parseQuickRecurrence: parseQuickRecurrence,
   addHour: addHour,
   fmtTime: fmtTime,
+  pcNowTop: pcNowTop,
+  pcNowLabel: pcNowLabel,
+  updatePcNow: updatePcNow,
   eventLabel: eventLabel,
   setView: setView,
   openMobileDaySheet: openMobileDaySheet,
