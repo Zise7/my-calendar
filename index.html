@@ -300,6 +300,10 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 .evt .t1{font-size:12px;font-weight:750;letter-spacing:-.25px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .evt .t2{font-size:10px;font-weight:600;color:var(--fg-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .evt .t3{font-size:10px;color:var(--fg-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 짧은 일정 카드(≤45분, 높이 45px 미만): 제목 옆에 시간을 한 줄로 — 시간이 잘리거나 사라지지 않게 */
+.evt.compact{display:flex;flex-direction:row;align-items:center;gap:6px;flex-wrap:nowrap;padding:1px 8px}
+.evt.compact .t1{flex:0 1 auto;min-width:0;font-size:12.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evt.compact .t2{flex:0 0 auto;font-size:11px;line-height:1.2;opacity:.85;white-space:nowrap;overflow:hidden}
 .nowline{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--sun);z-index:6;pointer-events:none}
 .nowline::before{
   content:"";position:absolute;left:-5px;top:-5px;width:8px;height:8px;border-radius:50%;
@@ -668,6 +672,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .pc-day-body .chip .ct{font-size:12px;font-weight:750;white-space:normal;word-break:keep-all;overflow:hidden;display:block}
   .pc-ev-time{font-size:10px;font-weight:600;color:var(--fg-soft);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
   .pc-day-body .chip .rep{font-size:9px;opacity:.8}
+  /* 짧은 일정 카드(≤45분): 제목 옆에 시간을 한 줄로 — 시간이 잘리거나 사라지지 않게 */
+  .pc-day-body .chip.compact{display:flex;flex-direction:row;align-items:center;gap:6px;flex-wrap:nowrap;padding:1px 6px}
+  .pc-day-body .chip.compact .ct{flex:0 1 auto;min-width:0;font-size:12.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .pc-day-body .chip.compact .pc-ev-time{flex:0 0 auto;font-size:11px;line-height:1.2;opacity:.85}
+  .pc-day-body .chip.compact .rep{flex:0 0 auto}
   /* PC 드래그 앤 드롭: 카드/칩을 다른 날짜·시간으로 끌어 옮긴다 */
   .month-grid .chip{cursor:grab;-webkit-user-select:none;user-select:none}
   .pc-day-body .chip{cursor:grab}
@@ -1562,7 +1571,7 @@ function chipHTML(ev){
          '</div>';
 }
 /* 하루 칸 하나 — 월간·주간이 같은 규칙을 쓴다 */
-function cellHTML(d, list, maxChips, dimmed){
+function cellHTML(d, list, maxChips, dimmed, noMore){
   var key = ymd(d);
   var hol = HOLIDAYS[key] || '';
   var dow = d.getDay();
@@ -1590,7 +1599,7 @@ function cellHTML(d, list, maxChips, dimmed){
       (hol ? '<span class="hn">' + esc(hol) + '</span>' : '') +
     '</div>' +
     '<div class="chips">' + chips + '</div>' +
-    (extra > 0 ? '<div class="more">+' + extra + '</div>' : '') +
+    (!noMore && extra > 0 ? '<div class="more">+' + extra + '</div>' : '') +
   '</div>';
 }
 /* state.view 에 따라 월간/주간을 고른다 */
@@ -1601,15 +1610,15 @@ function renderMonth(){
   var grid = $('monthGrid');
   var cells = buildGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[cells.length - 1]));
-  /* 월간은 +N으로 숨기지 않고 그날 일정을 모두 보여준다 (점점점·더보기 없음) */
-  var maxChips = 9999;
+  /* 월간은 하루 4개까지만 표시(타임트리처럼 칸 높이 균일) — +N 더보기 줄 없이, 나머지는 날짜 탭 팝업에서 전부 확인 */
+  var maxChips = 4;
   grid.className = 'month-grid';
   grid.setAttribute('data-pc', '0');
   grid.setAttribute('role', 'grid');
   grid.setAttribute('aria-label', '월간 일정');
   grid.innerHTML = cells.map(function(d){
     var other = d.getMonth() !== state.m || d.getFullYear() !== state.y;
-    return cellHTML(d, byDate[ymd(d)] || [], maxChips, other);
+    return cellHTML(d, byDate[ymd(d)] || [], maxChips, other, true);
   }).join('');
   $('monthLabel').textContent = state.y + '년 ' + (state.m + 1) + '월';
   $('monthLabel').setAttribute('aria-label', '표시 중인 달: ' + state.y + '년 ' + (state.m + 1) + '월');
@@ -1679,9 +1688,12 @@ function renderPcWeek(){
       var label = eventLabel(ev);
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
       var range = timeRange(ev.start, ev.end);
-      var meta = (height >= 34 ? '<span class="pc-ev-time">' + esc(range) + '</span>' : '') +
+      /* 45분 이하 짧은 카드는 제목 옆에 시간을 한 줄로 배치 — 시간이 옆에 있으니 제목의 시간 접두어는 뺀다 */
+      var compact = (it._e - it._s) <= 45;
+      if(compact) label = (ev.autoTitle || timeLikeTitle(ev.title, ev.start)) ? fmtTime(ev.start) : ev.title;
+      var meta = ((compact || height >= 34) ? '<span class="pc-ev-time">' + esc(range) + '</span>' : '') +
                  (ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '');
-      return '<div class="chip" data-pc-ev="1" data-eid="' + ev.id + '"' + odate + ' style="' +
+      return '<div class="chip' + (compact ? ' compact' : '') + '" data-pc-ev="1" data-eid="' + ev.id + '"' + odate + ' style="' +
         'top:' + top + 'px;height:' + height + 'px;' +
         'left:calc(' + leftPct + '% + 3px);width:calc(' + widthPct + '% - 6px);' +
         'background:' + cs.bg + ';border-left:4px solid ' + cs.hex + ';color:' + cs.ink + '">' +
@@ -1810,12 +1822,14 @@ function renderDay(){
     var widthPct = 100 / it.cols;
     var t1 = (ev.autoTitle || timeLikeTitle(ev.title, ev.start)) ? fmtTime(ev.start) : ev.title;
     var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
-    var parts = ['<div class="evt" data-eid="' + ev.id + '"' + odate + ' style="' +
+    /* 45분 이하 짧은 카드는 제목 옆에 시간을 한 줄로 배치 (30분 카드도 시간이 보이게) */
+    var compact = (it._e - it._s) <= 45;
+    var parts = ['<div class="evt' + (compact ? ' compact' : '') + '" data-eid="' + ev.id + '"' + odate + ' style="' +
       'top:' + top + 'px;height:' + height + 'px;' +
       'left:calc(' + leftPct + '% + 3px);width:calc(' + widthPct + '% - 8px);' +
       '--c:' + cs.hex + ';background:' + cs.bg + ';border-left-color:' + cs.hex + '">'];
     parts.push('<div class="t1" style="color:' + cs.ink + '">' + esc(t1) + '</div>');
-    if(height >= 36){
+    if(compact || height >= 36){
       parts.push('<div class="t2">' + timeRange(ev.start, ev.end) +
         (ev.recurrence ? ' · ↻' : '') + '</div>');
     }
