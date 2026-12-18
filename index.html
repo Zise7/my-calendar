@@ -571,11 +571,11 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .day-panel.mobile-open .empty-hint{display:block!important;bottom:calc(78px + env(safe-area-inset-bottom));max-width:calc(100% - 40px)}
   .day-panel.mobile-open .empty-hint[hidden]{display:none!important}
   /* 오른손 엄지 닫기 버튼: 화면 맨 아래는 Netlify 배지(하단 약 80px)가 덮으므로 쓰지 않는다.
-     오른쪽 중간 아래(화면 위에서 약 63% — 윤지혜 일정 높이)에 52px 둥근 사각형으로 띄운다. 누르면 팝업이 내려가며 닫힌다 */
+     오른쪽 중간 아래(화면 위에서 약 63% — 윤지혜 일정 높이)에 78×104 둥근 사각형으로 크게 띄운다(오른쪽 변 고정, 위·아래 50%씩 확대). 누르면 팝업이 내려가며 닫힌다 */
   .day-panel.mobile-open .day-thumb-close{
     display:inline-flex;align-items:center;justify-content:center;
-    position:absolute;right:14px;bottom:calc(37dvh - 26px);
-    width:52px;height:52px;padding:0;border-radius:14px;
+    position:absolute;right:14px;bottom:calc(37dvh - 52px);
+    width:78px;height:104px;padding:0;border-radius:16px;
     background:rgba(30,26,21,.86);color:#fff;border:1px solid rgba(255,255,255,.16);
     box-shadow:0 8px 22px -8px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.2);
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
@@ -583,7 +583,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     transition:transform .08s ease,background .14s ease;
   }
   .day-panel.mobile-open .day-thumb-close:active{transform:scale(.94);background:rgba(30,26,21,.96)}
-  .day-panel.mobile-open .day-thumb-close svg{display:block;width:24px;height:24px;pointer-events:none}
+  .day-panel.mobile-open .day-thumb-close svg{display:block;width:28px;height:28px;pointer-events:none}
   .quickadd{
     border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);
     padding:8px 10px;
