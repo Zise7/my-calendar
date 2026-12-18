@@ -593,6 +593,9 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
     border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);
     padding:8px 10px;
   }
+  /* 하단 바 좌우 자리 바꿈: ＋ 버튼(왼쪽 끝) ↔ 🎤 마이크(오른쪽 끝), 입력칸·추가는 그대로 가운데 */
+  .quickadd .qa-plus{order:-1}
+  .quickadd .qa-mic{order:1}
   .qa-hint{border:0;border-radius:14px}
   .fab{display:none}
 }
