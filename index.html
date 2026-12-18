@@ -1510,17 +1510,15 @@ function chipHTML(ev){
   var s = catStyle(ev.color);
   var label = eventLabel(ev);
   var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
-  var rep = ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '';
+  /* 반복 화살표(↻)는 월간·주간 칸 칩에서는 그리지 않는다 — 좁은 폰에서 이름이 잘리지 않도록 */
   /* 종일 일정은 카테고리 색으로 배경을 꽉 채우고, 시간 일정은 점 없이 글자만 */
   if(ev.allDay){
     return '<div class="chip allday" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.hex + ';color:#fff">' +
              '<span class="ct">' + esc(label) + '</span>' +
-             rep +
            '</div>';
   }
   return '<div class="chip" data-eid="' + ev.id + '"' + odate + ' style="color:' + s.chipInk + '">' +
            '<span class="ct">' + esc(label) + '</span>' +
-           rep +
          '</div>';
 }
 /* 하루 칸 하나 — 월간·주간이 같은 규칙을 쓴다 */
@@ -1733,9 +1731,8 @@ function renderDay(){
       var s = catStyle(ev.color);
       var label = (ev.autoTitle || !ev.title || ev.title === '종일') ? '종일' : ev.title;
       var odate = ev._occ ? ' data-odate="' + ev.date + '"' : '';
-      var rep = ev.recurrence ? '<i class="rep" aria-hidden="true">↻</i>' : '';
       return '<button type="button" class="achip" data-eid="' + ev.id + '"' + odate + ' style="background:' + s.bgSoft + ';color:' + s.ink + '">' +
-        '<i class="dot" style="background:' + s.hex + '"></i>' + '<span>' + esc(label) + '</span>' + rep + '</button>';
+        '<i class="dot" style="background:' + s.hex + '"></i>' + '<span>' + esc(label) + '</span></button>';
     }).join('');
   }else{
     adBox.hidden = true;
