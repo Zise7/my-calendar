@@ -888,9 +888,10 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
       </div>
       <div class="scope-box" id="scopeBox" hidden>
         <span class="lbl">적용</span>
-        <button type="button" class="scope-btn" id="scopeOne" data-scope="one">이 날짜만</button>
+        <button type="button" class="scope-btn" id="scopeOne" data-scope="one">이 일정만</button>
+        <button type="button" class="scope-btn" id="scopeFuture" data-scope="future">이 일정 이후로</button>
         <button type="button" class="scope-btn" id="scopeAll" data-scope="all">전체 반복</button>
-        <p class="scope-note" id="scopeNote">‘이 날짜만’을 고르면 그 날 일정만 바꾸고 반복은 그대로 둡니다.</p>
+        <p class="scope-note" id="scopeNote">‘이 일정만’을 고르면 그 날 일정만 바꾸고 반복은 그대로 둡니다.</p>
       </div>
       <div class="sheet-actions">
         <button type="button" class="btn danger" id="delBtn">삭제</button>
@@ -1728,6 +1729,7 @@ function renderGrid(){
   if(state.view === 'week') renderWeek(); else renderMonth();
 }
 function renderMonth(){
+  pcWeekActive = false;
   var grid = $('monthGrid');
   var cells = buildGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[cells.length - 1]));
@@ -1748,6 +1750,7 @@ function renderMonth(){
 function isPc(){ return window.innerWidth >= 901; }
 function renderWeek(){
   if(isPc()){ renderPcWeek(); return; }
+  pcWeekActive = false;
   var grid = $('monthGrid');
   var cells = buildWeekGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[6]));
@@ -1769,6 +1772,7 @@ function renderWeek(){
 var PC_WEEK_HEAD_H = 46, PC_AD_CHIP_H = 22, PC_AD_GAP = 2, PC_AD_PAD = 3, PC_AD_MAX_ROWS = 4, PC_AD_MIN_H = 40;
 var pcWeekAdH = PC_AD_MIN_H;        /* 마지막으로 그린 PC 주간 종일 줄 높이(px) */
 var pcWeekAdKey = '', pcAdExpanded = false;
+var pcWeekActive = false;            /* 지금 달력에 PC 주간 시간표가 그려져 있는지 — 다시 그릴 때 스크롤 위치를 이어가기 위함 */
 function pcAdCollapsedRows(n){ return n <= 0 ? 0 : Math.min(PC_AD_MAX_ROWS, n); }
 function pcAdRowHeight(rows){
   if(rows <= 0) return PC_AD_MIN_H;
@@ -1815,6 +1819,11 @@ function updatePcNow(d){
 /* PC 주간: 7열 24시간 시간표 (날짜 머리글 + 종일 줄 + 시간 눈금 + 시간 카드) */
 function renderPcWeek(){
   var grid = $('monthGrid');
+  /* 다시 그리기 전 스크롤 위치 — 주 이동·편집·되돌리기·동기화·종일 줄 펼침에서도 보던 시간대를 그대로 유지한다.
+     머리글·종일 줄이 sticky라 종일 줄 높이가 달라져도 scrollTop이 곧 화면 맨 위에 보이는 시각이다. */
+  var prevSc = $('pcWeekScroll');
+  var keepTop = (pcWeekActive && prevSc) ? prevSc.scrollTop : null;
+  var keepLeft = (pcWeekActive && prevSc) ? (prevSc.scrollLeft || 0) : 0;
   var cells = buildWeekGrid();
   var byDate = groupByDate(ymd(cells[0]), ymd(cells[6]));
   grid.className = 'month-grid week';
@@ -1923,9 +1932,13 @@ function renderPcWeek(){
   $('monthLabel').textContent = full;
   $('monthLabel').setAttribute('aria-label', '표시 중인 주: ' + full);
 
-  /* 아침 8시 근처가 보이게 스크롤 */
+  /* 처음 주간으로 들어올 때만 아침 8시 근처로 스크롤하고, 이미 보고 있던 주간 화면이면 보던 위치를 그대로 둔다 */
   var sc = $('pcWeekScroll');
-  if(sc) sc.scrollTop = 8 * HOUR_H;
+  if(sc){
+    if(keepTop != null){ sc.scrollTop = keepTop; sc.scrollLeft = keepLeft || 0; }
+    else sc.scrollTop = 8 * HOUR_H;
+  }
+  pcWeekActive = true;
 }
 
 /* =====================================================================
@@ -2611,13 +2624,16 @@ function updateScopeUI(){
   if(!visible) state.scope = 'all';
   box.hidden = !visible;
   $('scopeOne').classList.toggle('on', visible && state.scope === 'one');
+  $('scopeFuture').classList.toggle('on', visible && state.scope === 'future');
   $('scopeAll').classList.toggle('on', visible && state.scope === 'all');
   $('scopeNote').textContent = state.scope === 'one'
     ? '이 날짜의 일정만 바꾸고, 나머지 반복은 그대로 둡니다.'
-    : '반복 규칙까지 함께 바뀝니다.';
+    : (state.scope === 'future'
+      ? '이 날짜부터의 반복만 따로 바꾸고, 그 전 일정은 그대로 둡니다.'
+      : '반복 규칙까지 함께 바뀝니다.');
 }
 function setScope(scope){
-  state.scope = scope === 'one' ? 'one' : 'all';
+  state.scope = (scope === 'one' || scope === 'future' || scope === 'after') ? (scope === 'after' ? 'future' : scope) : 'all';
   updateScopeUI();
 }
 
@@ -2893,14 +2909,84 @@ function submitForm(e){
     return;
   }
 
+  /* 1-2) 반복 일정을 이 날짜부터 나누어 바꾸기 ('이 일정 이후로') */
+  if(state.seriesId && state.scope === 'future'){
+    var masterEv = findEvent(state.seriesId);
+    var splitOcc = isDateStr(state.occDate) ? state.occDate : date;
+    if(masterEv && splitOcc > masterEv.date){
+      var newSeriesId = uid();
+      var newStartDate = date;      /* 보통 누른 회차 날짜, 편집기에서 날짜를 바꿨으면 그 날짜 */
+      var oldRec = masterEv.recurrence || {};
+      var sameRule = !!(rec && masterEv.recurrence &&
+        rec.freq === oldRec.freq &&
+        (rec.interval || 1) === (oldRec.interval || 1) &&
+        rec.day === oldRec.day &&
+        (rec.days || []).join(',') === (oldRec.days || []).join(','));
+      /* 규칙을 그대로 두고 날짜도 그대로일 때만 이후 회차의 제외일(exdates)을 새 시리즈로 옮긴다 */
+      var carryEx = (sameRule && newStartDate === splitOcc)
+        ? (masterEv.exdates || []).filter(function(d){ return d >= splitOcc; })
+        : [];
+      var newSeriesEv = normalizeEvent({
+        id: newSeriesId, date: newStartDate,
+        start: allDay ? '00:00' : start, end: allDay ? '23:59' : end,
+        allDay: allDay, color: color, title: title, memo: memo, autoTitle: autoTitle,
+        recurrence: rec, exdates: carryEx, recurrenceId: '',
+        deleted: false, updatedAt: stamp
+      });
+      var splitExclude = [newSeriesId];
+      if(state.seriesId && splitExclude.indexOf(state.seriesId) < 0) splitExclude.push(state.seriesId);
+      if(state.editing && splitExclude.indexOf(state.editing) < 0) splitExclude.push(state.editing);
+
+      var commitSplit = function(){
+        var undoSnap = captureUndoSnapshot();
+        var stamp2 = Date.now();
+        var untilPrev = addDaysStr(splitOcc, -1);   /* 원본 시리즈는 이 날짜 전날까지만 남긴다 */
+        state.events = state.events.map(function(x){
+          if(x.id === state.seriesId){
+            var keepEx = (x.exdates || []).filter(function(d){ return d < splitOcc; });
+            return Object.assign({}, x, {
+              recurrence: Object.assign({}, x.recurrence || {}, { until: untilPrev }),
+              exdates: normalizeDates(keepEx),
+              updatedAt: stamp2
+            });
+          }
+          if(x.recurrenceId === state.seriesId && !x.deleted && x.date >= splitOcc){
+            /* 그 날짜의 '이 날짜만' 변경은 새 시리즈의 수정 내용으로 대신하고, 이후 회차의 변경은 새 시리즈에 붙여 둔다 */
+            if(x.date === splitOcc) return Object.assign({}, x, { deleted: true, updatedAt: stamp2 });
+            return Object.assign({}, x, { recurrenceId: newSeriesId, updatedAt: stamp2 });
+          }
+          return x;
+        });
+        replaceEvent(normalizeEvent(Object.assign({}, newSeriesEv, { updatedAt: stamp2 })));
+        saveEvents();
+        pushUndo(undoSnap, '수정', newSeriesEv.title);
+        closeSheet('editorWrap');
+        selectAfterSave(newStartDate);
+        toast('이 날짜 이후로 반복을 나눠 바꿨어요');
+        autoSync();
+      };
+
+      if(hasConflictPrompt(newSeriesEv, splitExclude, commitSplit)) return;
+      commitSplit();
+      return;
+    }
+    /* 첫 회차면 앞에 남길 일정이 없으므로 아래 전체 반복 수정과 똑같이 원본을 바로 고친다 */
+  }
+
   /* 2) 반복 전체 / 일반 일정 */
   var id = state.editing || uid();
   var evDate = date;
   var prev = findEvent(id);
-  if(state.seriesId && state.scope === 'all' && prev){
+  if(state.seriesId && (state.scope === 'all' || state.scope === 'future') && prev){
     id = state.seriesId;
     prev = findEvent(id);
-    if(prev && date === state.formDate0) evDate = prev.date;     /* 반복 시작일 유지 */
+    var occStr = isDateStr(state.occDate) ? state.occDate : '';
+    /* 중간 회차를 열었을 때(occStr > prev.date)는 날짜/요일을 바꿔도 시리즈 시작일을 옮기지 않는다.
+       시작일을 옮기면 그 전 회차들이 날짜 조건(dateStr < ev.date)에 걸려 사라지기 때문. */
+    if(prev){
+      if(occStr && occStr > prev.date) evDate = prev.date;
+      else if(date === state.formDate0) evDate = prev.date;
+    }
   }
 
   var ev = normalizeEvent({
@@ -3032,6 +3118,42 @@ function deleteEditing(){
   /* 1) 반복 일정의 한 날짜만 빼기 */
   if(state.seriesId && state.scope === 'one'){
     askConfirm('이 날짜의 일정만 뺄까요?\n반복은 계속됩니다.', '빼기', runDeleteOne, 'danger');
+    return;
+  }
+
+  /* 1-2) '이 일정 이후로' 삭제: 원본은 전날까지만 남기고 이후 회차·override를 지운다 */
+  if(state.seriesId && state.scope === 'future'){
+    var delOcc = isDateStr(state.occDate) ? state.occDate : ev.date;
+    var seriesForDel = state.seriesId;
+    if(delOcc <= ev.date){
+      askConfirm('반복 일정을 모두 삭제할까요? 되돌릴 수 없어요.', '모두 삭제', runDeleteSeries, 'danger');
+    }else{
+      askConfirm('이 날짜 이후의 반복 일정을 모두 삭제할까요?\n그 전 일정은 그대로 남습니다.', '삭제', function(){
+        var undoSnap = captureUndoSnapshot();
+        var stamp = Date.now();
+        var untilPrev = addDaysStr(delOcc, -1);
+        state.events = state.events.map(function(x){
+          if(x.id === seriesForDel){
+            var keepEx = (x.exdates || []).filter(function(d){ return d < delOcc; });
+            return Object.assign({}, x, {
+              recurrence: Object.assign({}, x.recurrence || {}, { until: untilPrev }),
+              exdates: normalizeDates(keepEx),
+              updatedAt: stamp
+            });
+          }
+          if(x.recurrenceId === seriesForDel && !x.deleted && x.date >= delOcc){
+            return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+          }
+          return x;
+        });
+        saveEvents();
+        pushUndo(undoSnap, '삭제', ev.title);
+        closeSheet('editorWrap');
+        selectAfterSave(delOcc);
+        toast('이 날짜 이후의 반복을 삭제했어요');
+        autoSync();
+      }, 'danger');
+    }
     return;
   }
 
@@ -4649,6 +4771,7 @@ function bind(){
   $('fRecMonthDay').addEventListener('input', function(){ state.monthDayTouched = true; syncRecUI(); });
   $('fRecMonthDay').addEventListener('change', function(){ state.monthDayTouched = true; syncRecUI(); });
   $('scopeOne').addEventListener('click', function(){ setScope('one'); });
+  $('scopeFuture').addEventListener('click', function(){ setScope('future'); });
   $('scopeAll').addEventListener('click', function(){ setScope('all'); });
   $('colorRow').addEventListener('click', function(e){
     var chip = e.target.closest('.color-chip');
