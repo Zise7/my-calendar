@@ -1249,6 +1249,7 @@ var state = {
   daySheetOpen: false,
   endTouched: false,
   daysTouched: false,
+  daysManuallyTouched: false,
   monthDayTouched: false
 };
 
@@ -1617,6 +1618,19 @@ function groupByDate(fromStr, toStr){
 }
 function isRecurring(ev){
   return !!(ev && ev.recurrence);
+}
+/* 주간 반복 규칙(rec.days)과 같은 주(일~토)에서 가장 먼저 만나는 날짜. 없으면 '' */
+function weeklyMatchInWeek(dateStr, rec){
+  if(!isDateStr(dateStr) || !rec || rec.freq !== 'weekly' || !Array.isArray(rec.days) || !rec.days.length) return '';
+  var weekStart = addDaysStr(dateStr, -parseYMD(dateStr).getDay());
+  var best = '';
+  for(var i = 0; i < rec.days.length; i++){
+    var d = rec.days[i];
+    if(!(d >= 0 && d <= 6)) continue;
+    var cand = addDaysStr(weekStart, d);
+    if(!best || cand < best) best = cand;
+  }
+  return best;
 }
 function recurrenceLabel(rec){
   if(!rec) return '';
@@ -2543,6 +2557,7 @@ function setRecUI(rec, dateStr, hintText){
   var dObj = isDateStr(dateStr) ? parseYMD(dateStr) : parseYMD(state.sel);
   var dow = dObj.getDay();
   state.daysTouched = !!(rec && rec.freq === 'weekly');
+  state.daysManuallyTouched = false;   /* 요일 칩을 사용자가 직접 눌렀을 때만 true */
   state.monthDayTouched = !!(rec && rec.freq === 'monthly');
   state.recDays = (rec && rec.freq === 'weekly' && rec.days && rec.days.length)
     ? rec.days.slice()
@@ -2916,6 +2931,14 @@ function submitForm(e){
     if(masterEv && splitOcc > masterEv.date){
       var newSeriesId = uid();
       var newStartDate = date;      /* 보통 누른 회차 날짜, 편집기에서 날짜를 바꿨으면 그 날짜 */
+      /* 날짜칸은 그대로 두고 주간 요일만 바꾼 경우: splitOcc의 요일이 새 반복 요일에 없으면
+         같은 주(일~토)에서 새 규칙과 가장 먼저 만나는 날을 시작일로 맞춘다.
+         (예: 12/29 화 회차에서 월요일 선택 → 12/28 월부터 시작해 그 주가 통째로 비지 않는다) */
+      if(rec && rec.freq === 'weekly' && Array.isArray(rec.days) && rec.days.length &&
+         newStartDate === splitOcc && rec.days.indexOf(parseYMD(splitOcc).getDay()) < 0){
+        var alignedStart = weeklyMatchInWeek(splitOcc, rec);
+        if(alignedStart) newStartDate = alignedStart;
+      }
       var oldRec = masterEv.recurrence || {};
       var sameRule = !!(rec && masterEv.recurrence &&
         rec.freq === oldRec.freq &&
@@ -2941,6 +2964,17 @@ function submitForm(e){
         var undoSnap = captureUndoSnapshot();
         var stamp2 = Date.now();
         var untilPrev = addDaysStr(splitOcc, -1);   /* 원본 시리즈는 이 날짜 전날까지만 남긴다 */
+        /* 같은 주 앞당긴 새 시작일(newStartDate < splitOcc)이 원본 시리즈의 회차와 겹치면
+           원본은 새 시작일 전날까지만 남겨 같은 날 중복을 막는다 (원본 월·수 → 수에서 분할해 월만 남긴 경우 등) */
+        if(newStartDate < splitOcc && rec && rec.freq === 'weekly' && Array.isArray(rec.days) && rec.days.length){
+          var masterProbe = Object.assign({}, masterEv, { id: '\u0000split-collision-probe' });
+          for(var cd = newStartDate; cd < splitOcc; cd = addDaysStr(cd, 1)){
+            if(rec.days.indexOf(parseYMD(cd).getDay()) >= 0 && occursOn(masterProbe, cd)){
+              untilPrev = addDaysStr(newStartDate, -1);
+              break;
+            }
+          }
+        }
         state.events = state.events.map(function(x){
           if(x.id === state.seriesId){
             var keepEx = (x.exdates || []).filter(function(d){ return d < splitOcc; });
@@ -2954,6 +2988,11 @@ function submitForm(e){
             /* 그 날짜의 '이 날짜만' 변경은 새 시리즈의 수정 내용으로 대신하고, 이후 회차의 변경은 새 시리즈에 붙여 둔다 */
             if(x.date === splitOcc) return Object.assign({}, x, { deleted: true, updatedAt: stamp2 });
             return Object.assign({}, x, { recurrenceId: newSeriesId, updatedAt: stamp2 });
+          }
+          /* 시작일을 같은 주 앞당긴 구간의 '이 날짜만' 변경은 새 시리즈 회차와 겹치면 지운다 */
+          if(newStartDate < splitOcc && x.recurrenceId === state.seriesId && !x.deleted && x.date >= newStartDate &&
+             rec && rec.freq === 'weekly' && Array.isArray(rec.days) && rec.days.indexOf(parseYMD(x.date).getDay()) >= 0){
+            return Object.assign({}, x, { deleted: true, updatedAt: stamp2 });
           }
           return x;
         });
@@ -2987,6 +3026,14 @@ function submitForm(e){
       if(occStr && occStr > prev.date) evDate = prev.date;
       else if(date === state.formDate0) evDate = prev.date;
     }
+  }
+  /* 주간 반복 시작일 보정: 시작일 요일이 반복 요일에 없고, 같은 주의 반복 요일이 시작일보다
+     앞이면 그 날을 시작일로 삼아 첫 주의 반복 요일을 건너뛰지 않게 한다.
+     앞으로 밀지 않으므로 이전 회차를 잃을 일이 없다. (이미 prev.date로 고정된 전체 반복은 건드리지 않는다) */
+  if(rec && rec.freq === 'weekly' && Array.isArray(rec.days) && rec.days.length &&
+     evDate === date && rec.days.indexOf(parseYMD(evDate).getDay()) < 0){
+    var backStart = weeklyMatchInWeek(evDate, rec);
+    if(backStart && backStart < evDate) evDate = backStart;
   }
 
   var ev = normalizeEvent({
@@ -4745,7 +4792,7 @@ function bind(){
   });
   $('fDate').addEventListener('change', function(){
     var d0 = parseYMD(isDateStr(this.value) ? this.value : state.sel);
-    if($('fRecur').value === 'weekly' && !state.daysTouched){
+    if($('fRecur').value === 'weekly' && !state.daysManuallyTouched && state.recDays.length === 1){
       state.recDays = [d0.getDay()];
       renderRecDays();
       syncRecUI();
@@ -4761,6 +4808,7 @@ function bind(){
     var n = Number(btn.getAttribute('data-dow'));
     if(!(n >= 0 && n <= 6)) return;
     state.daysTouched = true;
+    state.daysManuallyTouched = true;
     var at = state.recDays.indexOf(n);
     if(at >= 0) state.recDays.splice(at, 1); else state.recDays.push(n);
     renderRecDays();
