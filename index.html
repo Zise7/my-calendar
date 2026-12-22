@@ -4146,38 +4146,6 @@ function hideToast(){
   var btn = $('toastAct');
   if(btn) btn.hidden = true;
 }
-function setupManifest(){
-  try{
-    var icon = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">' +
-      '<rect width="192" height="192" rx="46" fill="#f7f4ef"/>' +
-      '<rect x="30" y="38" width="132" height="124" rx="26" fill="#ffffff" stroke="#e2d8c9" stroke-width="4"/>' +
-      '<path d="M30 70h132" stroke="#e2603f" stroke-width="14"/>' +
-      '<circle cx="68" cy="106" r="10" fill="#4A8DF0"/><circle cx="96" cy="106" r="10" fill="#2FAE7E"/>' +
-      '<circle cx="124" cy="106" r="10" fill="#E86AA0"/><circle cx="68" cy="138" r="10" fill="#E9A23B"/>' +
-      '</svg>');
-    var mf = {
-      name: '나의 타임트리 캘린더',
-      short_name: '캘린더',
-      start_url: location.href.split('#')[0],
-      scope: '.',
-      display: 'standalone',
-      orientation: 'any',
-      background_color: '#f7f4ef',
-      theme_color: '#f7f4ef',
-      lang: 'ko',
-      icons: [
-        { src: icon, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-        { src: icon, sizes: '512x512', type: 'image/svg+xml', purpose: 'any' }
-      ]
-    };
-    var link = document.createElement('link');
-    link.rel = 'manifest';
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(mf)], { type: 'application/manifest+json' }));
-    document.head.appendChild(link);
-  }catch(e){ /* 매니페스트는 없어도 동작 */ }
-}
-
 /* =====================================================================
    14. 이벤트 연결
    ===================================================================== */
@@ -5029,7 +4997,6 @@ function init(){
   applyTheme();
   bind();
   renderAll();
-  setupManifest();
 
   var tl = document.querySelector('.tl');
   if(tl) tl.style.height = (24 * HOUR_H) + 'px';
