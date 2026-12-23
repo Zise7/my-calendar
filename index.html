@@ -708,7 +708,10 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .month-grid[data-pc="1"] .pc-day-head{
     height:46px;min-height:0;box-sizing:border-box;padding:0 8px;position:sticky;top:0;z-index:8;
     background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:5px;
+    cursor:pointer;transition:background-color .12s;
   }
+  .month-grid[data-pc="1"] .pc-day-head:hover{background:var(--panel-soft)}
+  .month-grid[data-pc="1"] .pc-day-head:active{background:var(--accent-soft)}
   .pc-dow{font-size:11.5px;font-weight:700;color:var(--fg-soft)}
   .pc-day.sun .pc-dow{color:var(--sun)}
   .pc-day.sat .pc-dow{color:var(--sat)}
@@ -1919,7 +1922,7 @@ function renderPcWeek(){
 
     return '<div class="' + cls.join(' ') + '" data-date="' + key + '" role="gridcell" tabindex="0"' +
       ' aria-label="' + d.getFullYear() + '년 ' + (d.getMonth()+1) + '월 ' + d.getDate() + '일' + (hol ? ' ' + esc(hol) : '') + '">' +
-      '<div class="cell-top pc-day-head"><span class="dnum">' + d.getDate() + '</span>' +
+      '<div class="cell-top pc-day-head" title="클릭해서 종일 일정 추가"><span class="dnum">' + d.getDate() + '</span>' +
         '<span class="pc-dow">' + DOW[dow] + '</span>' +
       '</div>' +
       '<div class="pc-ad">' + adHtml + '</div>' +
@@ -4700,6 +4703,22 @@ function bind(){
         else selectDate(cell.getAttribute('data-date'), { fromGrid: true });
       }
     }
+  });
+
+  /* PC 주간 날짜·요일 헤더 클릭 → 그 날짜를 선택하고 '종일' 체크된 새 일정 시트를 연다.
+     종일 일정 바(.pc-ad .chip)는 [data-eid]라서 여기서 제외되고 기존 편집 흐름으로 간다. */
+  $('monthGrid').addEventListener('click', function(e){
+    if(isDragClickBlocked()) return;
+    var t = e.target;
+    var head = t && t.closest ? t.closest('.pc-day-head') : null;
+    if(!head) return;
+    if(t.closest('[data-eid]')) return;
+    var cell = head.closest ? head.closest('.cell.pc-day') : null;
+    var hdate = cell ? cell.getAttribute('data-date') : null;
+    if(!isDateStr(hdate)) return;
+    if(e.stopPropagation) e.stopPropagation();
+    selectDate(hdate, { fromGrid: true });
+    openEditor(null, { date: hdate, allDay: true });
   });
 
   /* PC 주간 종일 줄: 4칸을 넘으면 작은 화살표 버튼(#pcAdToggle)으로 펀치기/접기 (빈 칸 클릭 핸들러 뒤에 둔다) */
