@@ -4032,7 +4032,7 @@ function submitQuickAdd(rawText){
 }
 
 /* ---------- 음성 인식 ---------- */
-var recog = null, listening = false, voiceCommitted = false;
+var recog = null, listening = false, voiceGotText = false, voiceFinalized = false;
 function showQaHint(msg, kind){
   var el = $('qaHint');
   if(!el) return;
@@ -4068,7 +4068,8 @@ function startVoice(){
     showQaHint('마이크를 시작하지 못했어요. 입력칸에 직접 쓰거나 키보드 🎤를 써 주세요.', 'warn');
     return;
   }
-  voiceCommitted = false;
+  voiceGotText = false;
+  voiceFinalized = false;
   recog.lang = 'ko-KR';
   recog.interimResults = true;
   recog.continuous = false;
@@ -4086,16 +4087,19 @@ function startVoice(){
       if(r && r.isFinal) finalText += txt; else interim += txt;
     }
     var live = (finalText || interim).trim();
-    if(live) $('qaInput').value = live;
-    if(finalText.trim() && !voiceCommitted){
-      voiceCommitted = true;
+    if(live && !voiceFinalized){ $('qaInput').value = live; voiceGotText = true; }
+    /* 음성은 입력칸까지만 채운다 — 일정 등록은 사용자가 [추가]를 누르거나 Enter를 칠 때만 */
+    if(finalText.trim() && !voiceFinalized){
       $('qaInput').value = finalText.trim();
+      voiceFinalized = true;
       try{ recog.stop(); }catch(e){}
-      submitQuickAdd(finalText.trim());
+      setListening(false);
+      showQaHint('인식됐어요. 확인 후 [추가]를 눌러 주세요.', 'ok');
     }
   };
   recog.onerror = function(ev){
     setListening(false);
+    voiceFinalized = true;   /* 오류 안내를 onend의 "인식됐어요" 힌트가 덮지 않게 */
     var code = ev && ev.error;
     if(code === 'not-allowed' || code === 'service-not-allowed'){
       showQaHint('마이크 권한이 꺼져 있어요. 주소창의 자물쇠에서 마이크를 허용하거나, 입력칸에 키보드 🎤로 말해 주세요.', 'warn');
@@ -4109,10 +4113,10 @@ function startVoice(){
   };
   recog.onend = function(){
     setListening(false);
-    var txt = $('qaInput').value.trim();
-    if(txt && !voiceCommitted){
-      voiceCommitted = true;
-      submitQuickAdd(txt);
+    /* 인식이 끝나도 자동 등록하지 않는다. 최종 결과 없이 끝났어도 입력칸에 남은 글만 알려 준다 */
+    if(voiceGotText && !voiceFinalized){
+      voiceFinalized = true;
+      showQaHint('인식됐어요. 확인 후 [추가]를 눌러 주세요.', 'ok');
     }
   };
   try{
