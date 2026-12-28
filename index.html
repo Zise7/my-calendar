@@ -355,6 +355,52 @@ html[data-theme="dark"] .seg-btn.on{box-shadow:0 1px 2px rgba(0,0,0,.5)}
 .confirm-msg{font-size:14.5px;line-height:1.5;color:var(--fg);white-space:pre-line;margin-bottom:16px}
 .confirm-actions{display:flex;justify-content:flex-end;gap:8px}
 
+/* ===== 말로 일정 수정·삭제 확인 모달 (후보 선택 포함) ===== */
+.sheet-wrap.qa-cmd-wrap{z-index:75;align-items:center;padding:16px}
+.qa-cmd-box{
+  width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);
+  border-radius:18px;box-shadow:var(--shadow-lg);padding:16px 18px 16px;
+  transform:scale(.96);transition:transform .18s ease;
+  display:flex;flex-direction:column;gap:12px;min-width:0;
+  max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;
+}
+.sheet-wrap.open .qa-cmd-box{transform:none}
+.qa-cmd-wrap [hidden]{display:none!important}
+.qa-cmd-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.qa-cmd-head h2{font-size:16.5px;letter-spacing:-.3px}
+.qa-cmd-close{flex:none;width:34px;height:34px}
+.qa-cmd-body{display:flex;flex-direction:column;gap:10px;min-width:0}
+.qa-cmd-target{display:flex;flex-direction:column;gap:3px;min-width:0}
+.qa-cmd-target-title{font-size:15.5px;font-weight:800;letter-spacing:-.25px;color:var(--fg);overflow-wrap:anywhere;word-break:break-word}
+.qa-cmd-target-when{font-size:12.5px;font-weight:650;color:var(--fg-soft);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qa-cmd-diff{
+  display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;background:var(--panel-soft);min-width:0;
+}
+.qa-cmd-row{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;min-width:0}
+.qa-cmd-lbl{flex:none;min-width:50px;font-size:11.5px;font-weight:750;color:var(--fg-mute);padding-top:1px}
+.qa-cmd-val{min-width:0;flex:1;overflow-wrap:anywhere;word-break:break-word;color:var(--fg-soft);font-weight:650}
+.qa-cmd-row.after .qa-cmd-val{color:var(--accent);font-weight:800}
+.qa-cmd-arrow{font-size:12px;line-height:1;color:var(--fg-mute);padding-left:58px}
+.qa-cmd-note{margin:0;font-size:12px;line-height:1.5;color:var(--fg-soft)}
+.qa-cmd-list{display:flex;flex-direction:column;gap:8px;min-width:0}
+.qa-cand{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;
+  padding:10px 12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--panel-soft);
+  color:var(--fg);font-size:13px;min-width:0;
+}
+.qa-cand:hover,.qa-cand:focus-visible{border-color:var(--accent);background:var(--accent-soft);outline:none}
+.qa-cand-when{font-size:11.5px;font-weight:700;color:var(--fg-soft);font-variant-numeric:tabular-nums}
+.qa-cand-title{font-size:14px;font-weight:800;letter-spacing:-.2px;overflow-wrap:anywhere;word-break:break-word}
+.qa-cmd-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.qa-cmd-actions.col{flex-direction:column;align-items:stretch}
+.qa-cmd-actions .btn{white-space:nowrap}
+.qa-cmd-actions.col .btn{width:100%;padding:11px 12px}
+@media (max-width:380px){
+  .sheet-wrap.qa-cmd-wrap{padding:12px}
+  .qa-cmd-box{padding:14px 14px 14px}
+}
+
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:13px;min-width:0}
 .field>label{font-size:12px;font-weight:700;color:var(--fg-soft);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .field .hint{font-weight:600;font-size:11px;color:var(--fg-mute)}
@@ -983,6 +1029,31 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
       <button type="button" class="btn ghost" id="confirmCancel">취소</button>
       <button type="button" class="btn primary" id="confirmOk">확인</button>
     </div>
+  </div>
+</div>
+
+<!-- ===== 말로 일정 수정·삭제 확인 모달 ===== -->
+<div class="sheet-wrap qa-cmd-wrap" id="qaCmdWrap" aria-hidden="true">
+  <div class="qa-cmd-box" role="dialog" aria-modal="true" aria-labelledby="qaCmdTitle">
+    <div class="qa-cmd-head">
+      <h2 id="qaCmdTitle">일정 수정</h2>
+      <button type="button" class="icon-btn qa-cmd-close" data-qa-act="cancel" aria-label="닫기">✕</button>
+    </div>
+    <div class="qa-cmd-body">
+      <div class="qa-cmd-target" id="qaCmdTarget">
+        <div class="qa-cmd-target-title" id="qaCmdTargetTitle"></div>
+        <div class="qa-cmd-target-when" id="qaCmdTargetWhen"></div>
+      </div>
+      <div class="qa-cmd-diff" id="qaCmdDiff" hidden>
+        <div class="qa-cmd-row"><span class="qa-cmd-lbl">변경 전</span><span class="qa-cmd-val" id="qaCmdBefore"></span></div>
+        <div class="qa-cmd-arrow" aria-hidden="true">↓</div>
+        <div class="qa-cmd-row after"><span class="qa-cmd-lbl">변경 후</span><span class="qa-cmd-val" id="qaCmdAfter"></span></div>
+      </div>
+      <p class="qa-cmd-note" id="qaCmdRepNote" hidden></p>
+      <p class="qa-cmd-note" id="qaCmdCandNote" hidden>같은 일정이 여러 개예요. 바꿀 일정을 골라 주세요.</p>
+      <div class="qa-cmd-list" id="qaCmdList" hidden></div>
+    </div>
+    <div class="qa-cmd-actions" id="qaCmdActions"></div>
   </div>
 </div>
 
@@ -2125,7 +2196,7 @@ function selectDate(dateStr, opt){
    history.back() 없이 닫는다 — 그래서 모든 팝업이 닫힌 홈 화면에서 뒤로가기를
    누르면 앱이 종료된다.
    ===================================================================== */
-var TT_LAYERS = ['confirmWrap', 'syncWrap', 'editorWrap', 'dayPanel'];
+var TT_LAYERS = ['confirmWrap', 'qaCmdWrap', 'syncWrap', 'editorWrap', 'dayPanel'];
 var ttOverlayStack = [];       /* pushState로 쌓은 층 이름(열린 순서) */
 var ttPendingUiBacks = 0;      /* UI로 닫은 층 때문에 되돌려야 할 history 항목 수 */
 var ttBackInFlight = false;    /* 우리가 부른 history.back()의 popstate를 기다리는 중 */
@@ -2191,6 +2262,7 @@ function closeTopOverlayFromPop(){
     ttClosingFromPop = true;
     try {
       if(id === 'confirmWrap') closeConfirm();
+      else if(id === 'qaCmdWrap') closeQaCmd();
       else if(id === 'dayPanel') closeMobileDaySheet();
       else closeSheet(id);
     } finally {
@@ -4008,9 +4080,643 @@ function quickToastLabel(ev){
   var rep = ev.recurrence ? quickRecurrenceLabel(ev.recurrence) : '';
   return when + (ev.autoTitle ? '' : ' ' + ev.title) + (rep ? ' (' + rep + ')' : '');
 }
+/* =====================================================================
+   12-2. 말로/글로 기존 일정 수정·삭제 명령
+   “오늘 홍덕윤 3시로 옮겨” · “오늘 배재민 1시간 미뤄” · “내일 김태형 삭제” …
+   - 문장 끝이 명확한 명령어일 때만 명령으로 본다. 아니면 기존 parseQuickAdd 추가 흐름 그대로.
+   - 음성은 입력칸까지만 채우고, [추가]/Enter를 눌렀을 때 submitQuickAdd → 여기로 온다.
+   - 반드시 확인 모달을 거쳐 반영하고, 되돌리기(Ctrl+Z) 스택에 기록한다.
+   ===================================================================== */
+var QA_CMD_SUF = '(?:\\s*(?:해\\s*주세요|해주세요|해\\s*줘요|해줘요|해\\s*줘|해줘|해\\s*요|해요|해라|하여|해|하기|버려|주세요|줘요|줘|주라|기|세요|고))?';
+var QA_DEL_STEMS = ['삭제', '제거', '지워', '지우', '취소', '빼', '없애', '날려'];
+var QA_DIR_STEMS = [['앞당겨', -1], ['앞당기', -1], ['당겨', -1], ['땡겨', -1], ['끌어', -1], ['미뤄', 1], ['늦춰', 1]];
+var QA_MOVE_STEMS = ['옮겨', '옮기', '바꿔', '바꾸', '변경', '수정', '고쳐', '이동'];
+var QA_BARE_EDIT_STEMS = ['변경', '수정', '이동'];
+var QA_KO_SMALL = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10, '열한': 11, '열두': 12 };
+var QA_NUMW = '(?:\\d{1,3}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)';
+var QA_HOURW = '(?:\\d{1,2}|열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)';
+
+/* “1시간 30분” · “한시간” · “2시간 반” · “30분” · “반시간” → 분 */
+function qaKoreanMins(str){
+  var s = String(str == null ? '' : str).trim();
+  var tok = { '열한': 11, '열두': 12, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '한': 1, '두': 2, '세': 3, '네': 4, '열': 10 };
+  s = s.replace(/(열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*(?=시간|분)/g, function(_, t){ return String(tok[t]); });
+  s = s.replace(/\s+/g, ' ').trim();
+  var m;
+  if((m = s.match(/^반\s*시간$/))) return 30;
+  if((m = s.match(/^(\d{1,3})\s*시간\s*(?:반|(\d{1,3})\s*분)?$/))){
+    return Number(m[1]) * 60 + (m[2] !== undefined ? Number(m[2]) : (/반/.test(s) ? 30 : 0));
+  }
+  if((m = s.match(/^(\d{1,3})\s*분$/))) return Number(m[1]);
+  return 0;
+}
+
+/* 문장 끝 명령어(삭제/이동) 찾기 — 문장 맨 끝에 붙은 것만 명령으로 본다 */
+function qaCmdVerbMatch(s){
+  var m;
+  m = s.match(new RegExp('(' + QA_DEL_STEMS.join('|') + ')' + QA_CMD_SUF + '$'));
+  if(m) return { kind: 'delete', dir: 0, stem: m[1], suffix: m[0].slice(m[1].length), start: m.index, word: m[0] };
+  var dirAlt = QA_DIR_STEMS.map(function(x){ return x[0]; }).join('|');
+  m = s.match(new RegExp('(' + dirAlt + ')' + QA_CMD_SUF + '$'));
+  if(m){
+    var dir = 0;
+    for(var i = 0; i < QA_DIR_STEMS.length; i++){ if(QA_DIR_STEMS[i][0] === m[1]) dir = QA_DIR_STEMS[i][1]; }
+    return { kind: 'move', dir: dir, stem: m[1], suffix: m[0].slice(m[1].length), start: m.index, word: m[0] };
+  }
+  m = s.match(new RegExp('(' + QA_MOVE_STEMS.join('|') + ')' + QA_CMD_SUF + '$'));
+  if(m) return { kind: 'move', dir: 0, stem: m[1], suffix: m[0].slice(m[1].length), start: m.index, word: m[0] };
+  return null;
+}
+
+/* 문장 끝 상대 이동량: “1시간 30분”, “한시간”, “30분” (+ 일찍/늦게 수식) */
+function qaExtractRelative(w){
+  var s = String(w == null ? '' : w);
+  var mod = '';
+  var mm = s.match(/\s*(일찍이|일찍|빨리|늦게|앞으로|뒤로)\s*$/);
+  if(mm){ mod = mm[1]; s = s.slice(0, mm.index).trim(); }
+  var re = new RegExp('(?:^|\\s)(' + QA_NUMW + '\\s*시간\\s*(?:반|' + QA_NUMW + '\\s*분)?|반\\s*시간|' + QA_NUMW + '\\s*분)\\s*(?:정도|쯤|만|동안)?$');
+  var m = s.match(re);
+  if(!m) return null;
+  var minsVal = qaKoreanMins(m[1]);
+  if(!(minsVal > 0)) return null;
+  return { mins: minsVal, rest: s.slice(0, m.index).trim(), modifier: mod };
+}
+
+/* 문장 끝 날짜 목표: “내일로”, “12월 30일로”, “다음 주 월요일로”, “30일로” */
+function qaExtractTargetDate(w, allowNoRo){
+  var s = String(w == null ? '' : w);
+  var roTail = allowNoRo ? '(?:\\s*(?:으로|로))?' : '\\s*(?:으로|로)';
+  var pats = [
+    new RegExp('(오늘|금일|내일|명일|모레|글피)' + roTail + '$'),
+    new RegExp('(?:(\\d{4})\\s*년\\s*)?(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일' + roTail + '$'),
+    new RegExp('(?:다다음\\s*주|이번\\s*주|이번주|금주|다음\\s*주|다음주|차주)?\\s*(일|월|화|수|목|금|토)\\s*요일' + roTail + '$'),
+    new RegExp('(\\d{1,2})\\s*일' + roTail + '$')
+  ];
+  for(var i = 0; i < pats.length; i++){
+    var m = s.match(pats[i]);
+    if(!m) continue;
+    if(allowNoRo && m[0].length >= s.length) continue;   /* 앞에 다른 내용이 있어야 함 */
+    var core = m[0].replace(/\s*(?:으로|로)$/, '').trim();
+    var p = parseQuickAdd(core + ' 일정', TODAY);
+    if(p && p.usedDate && isDateStr(p.date)){
+      return { date: p.date, rest: s.slice(0, m.index).trim() };
+    }
+  }
+  return null;
+}
+
+/* 목표 시각 계산: 오전/오후가 없으면 기존 시작 시각에 더 가까운 쪽(오전/오후)으로 해석 */
+function qaTargetTime(period, hTok, minStr, existingStart){
+  var hTokS = String(hTok);
+  var h = /^\d+$/.test(hTokS) ? Number(hTokS) : QA_KO_SMALL[hTokS];
+  if(!(h >= 0 && h <= 23)) return '';
+  var mi = minStr ? koMinutes(minStr) : 0;
+  var total;
+  if(period){
+    total = koHour(h, period) * 60 + mi;
+  }else if(h >= 12 || h === 0){
+    total = h * 60 + mi;
+  }else{
+    var c1 = h * 60 + mi, c2 = (h + 12) * 60 + mi;
+    var base = (existingStart && /^\d{2}:\d{2}$/.test(existingStart)) ? mins(existingStart) : 12 * 60;
+    total = Math.abs(c1 - base) <= Math.abs(c2 - base) ? c1 : c2;
+  }
+  return hhmm(((total % 1440) + 1440) % 1440);
+}
+
+/* 명령 뒤쪽에서 바뀔 내용(목표)을 떼어 낸다: 종일 / 상대 이동 / 시각 / 날짜 / 길이 */
+function qaExtractTarget(work, verb){
+  var w = String(work == null ? '' : work).trim();
+  var target = { allDay: false, date: '', timeParts: null, durationMins: 0, deltaMins: 0, hasSpec: false };
+  var m;
+
+  /* 0) 종일로 */
+  m = w.match(/(?:하루\s*)?종일\s*(?:으로|로)?$/);
+  if(m){
+    target.allDay = true; target.hasSpec = true;
+    return { target: target, rest: w.slice(0, m.index).trim() };
+  }
+
+  /* 1) 상대 이동 (미뤄/당겨/늦춰/앞당겨) */
+  if(verb.kind === 'move' && verb.dir){
+    var rel = qaExtractRelative(w);
+    if(rel){
+      var sign = verb.dir;
+      if(/^(일찍|빨리|앞으로)$/.test(rel.modifier)) sign = -1;
+      else if(/^(늦게|뒤로)$/.test(rel.modifier)) sign = 1;
+      target.deltaMins = sign * rel.mins;
+      target.hasSpec = true;
+      return { target: target, rest: rel.rest };
+    }
+  }
+
+  /* 2) 절대 시각 (“3시로”, “오후 5시 30분으로”, “3시 반으로”, “16:30으로”) */
+  m = w.match(new RegExp('(오전|오후|아침|점심|저녁|밤)?\\s*(' + QA_HOURW + ')\\s*시(?!\\s*간)\\s*(반|\\d{1,2}\\s*분)?\\s*(?:으로|로)$'));
+  if(m){
+    target.timeParts = { period: m[1] || '', h: m[2], min: m[3] || '' };
+    target.hasSpec = true;
+    w = w.slice(0, m.index).trim();
+  }else{
+    m = w.match(/(\d{1,2}):(\d{2})\s*(?:으로|로)$/);
+    if(m && Number(m[1]) <= 23 && Number(m[2]) <= 59){
+      target.timeParts = { period: '', h: String(Number(m[1])), min: m[2] };
+      target.hasSpec = true;
+      w = w.slice(0, m.index).trim();
+    }
+  }
+
+  /* 3) 날짜 목표 (“내일로”, “12월 30일로”) */
+  if(!target.date && /(?:으로|로)$/.test(w)){
+    var dres = qaExtractTargetDate(w, false);
+    if(dres){ target.date = dres.date; target.hasSpec = true; w = dres.rest; }
+  }
+  /* 시각 목표 뒤에 ‘로’ 없이 붙은 날짜 (“오늘 홍덕윤 내일 3시로”) */
+  if(target.timeParts && !target.date && w){
+    var dres2 = qaExtractTargetDate(w, true);
+    if(dres2){ target.date = dres2.date; target.hasSpec = true; w = dres2.rest; }
+  }
+
+  /* 4) 길이 목표 (“2시간으로”, “1시간 반으로”, “90분으로”) */
+  if(!target.timeParts && /(?:으로|로)$/.test(w)){
+    var dmel = new RegExp('(?:^|\\s)(' + QA_NUMW + '\\s*시간\\s*(?:반|' + QA_NUMW + '\\s*분)?|반\\s*시간|' + QA_NUMW + '\\s*분)\\s*(?:으로|로)$');
+    var dm = w.match(dmel);
+    if(dm){
+      var dmins = qaKoreanMins(dm[1]);
+      if(dmins > 0){ target.durationMins = dmins; target.hasSpec = true; w = w.slice(0, dm.index).trim(); }
+    }
+  }
+
+  /* 5) ‘로’를 빼고 말한 시각 (“오늘 홍덕윤 3시 옮겨”) */
+  if(!target.hasSpec && verb.kind === 'move'){
+    m = w.match(new RegExp('(오전|오후|아침|점심|저녁|밤)?\\s*(' + QA_HOURW + ')\\s*시(?!\\s*간)\\s*(반|\\d{1,2}\\s*분)?$'));
+    if(m){
+      target.timeParts = { period: m[1] || '', h: m[2], min: m[3] || '' };
+      target.hasSpec = true;
+      w = w.slice(0, m.index).trim();
+    }
+  }
+
+  return { target: target, rest: w };
+}
+
+/* “오늘 홍덕윤 3시로 옮겨” → {isCommand, action, sourceDate, sourceTime, keyword, target} 또는 null */
+function parseQuickCommand(raw){
+  var text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if(!text) return null;
+  var s = text.replace(/[\s.。!?~…,，]+$/g, '').trim();
+  if(!s) return null;
+  var verb = qaCmdVerbMatch(s);
+  if(!verb) return null;
+  var payload = s.slice(0, verb.start).trim();
+
+  if(verb.kind === 'delete'){
+    var qd = payload ? parseQuickAdd(payload, TODAY) : null;
+    return {
+      isCommand: true, action: 'delete', verb: verb.word, dir: 0,
+      sourceDate: (qd && qd.usedDate) ? qd.date : '',
+      sourceTime: (qd && qd.usedTime) ? qd.start : '',
+      keyword: (qd && !qd.autoTitle) ? qd.title : '',
+      target: { allDay: false, date: '', timeParts: null, durationMins: 0, deltaMins: 0, hasSpec: false },
+      raw: text
+    };
+  }
+
+  var ex = qaExtractTarget(payload, verb);
+  var target = ex.target;
+  var rest = ex.rest;
+
+  /* “수정”·“변경”·“이동”처럼 명사로도 쓰는 말만 덩그러니 있으면 제목일 수 있으니 기존 추가 흐름에 맡긴다 */
+  if(!target.hasSpec && verb.dir === 0 && QA_BARE_EDIT_STEMS.indexOf(verb.stem) >= 0 && verb.suffix === '') return null;
+
+  var q = rest ? parseQuickAdd(rest, TODAY) : null;
+  return {
+    isCommand: true, action: 'move', verb: verb.word, dir: verb.dir,
+    sourceDate: (q && q.usedDate) ? q.date : '',
+    sourceTime: (q && q.usedTime) ? q.start : '',
+    keyword: (q && !q.autoTitle) ? q.title : '',
+    target: target,
+    raw: text
+  };
+}
+
+/* ---------- 일정 찾기 ---------- */
+function qaNormTitle(s){ return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ''); }
+function qaKeywordVariants(kw){
+  var base = qaNormTitle(kw);
+  if(!base) return [];
+  var out = [base];
+  var noHon = base.replace(/(?:님|씨)$/g, '');
+  if(noHon && out.indexOf(noHon) < 0) out.push(noHon);
+  var extra = [];
+  out.forEach(function(v){
+    var p = v.replace(/(?:은|는|이|가|을|를|의|도|만|에서|에|께|한테)$/g, '');
+    if(p && out.indexOf(p) < 0 && extra.indexOf(p) < 0) extra.push(p);
+  });
+  return out.concat(extra);
+}
+function qaCandidatesOnDate(dateStr, cmd){
+  var list = eventsFor(dateStr);
+  var variants = qaKeywordVariants(cmd.keyword);
+  var out = [];
+  for(var i = 0; i < list.length; i++){
+    var ev = list[i];
+    if(!ev.title) continue;
+    var hit = false;
+    if(variants.length){
+      var nt = qaNormTitle(ev.title);
+      for(var v = 0; v < variants.length; v++){ if(variants[v] && nt.indexOf(variants[v]) >= 0){ hit = true; break; } }
+      if(!hit) continue;
+      if(cmd.sourceTime && (ev.allDay || ev.start !== cmd.sourceTime)) continue;
+    }else if(cmd.sourceTime){
+      if(ev.allDay || ev.start !== cmd.sourceTime) continue;
+      hit = true;
+    }
+    if(!hit) continue;
+    out.push({ ev: ev, date: dateStr, recurring: !!(ev.recurrence || ev.recurrenceId), isOverride: !!ev.recurrenceId });
+  }
+  /* 정확 일치 우선 */
+  if(variants.length){
+    var exact = out.filter(function(c){ return variants.indexOf(qaNormTitle(c.ev.title)) >= 0; });
+    if(exact.length) out = exact;
+  }
+  return out;
+}
+function qaSearchCandidates(cmd){
+  var hasKw = !!qaNormTitle(cmd.keyword);
+  if(!hasKw && !cmd.sourceTime) return [];
+  if(cmd.sourceDate) return qaCandidatesOnDate(cmd.sourceDate, cmd);
+  var todayList = qaCandidatesOnDate(TODAY, cmd);
+  if(todayList.length) return todayList;
+  var all = [];
+  for(var k = 1; k <= 7; k++){
+    all = all.concat(qaCandidatesOnDate(addDaysStr(TODAY, k), cmd));
+  }
+  return all;
+}
+
+/* ---------- 바뀔 결과 계산 (시작•종료 길이 보존, 자정 넘김 포함) ---------- */
+function qaBuildAfter(cmd, cand){
+  var ev = cand.ev;
+  var t = cmd.target || {};
+  if(cmd.action === 'delete') return { after: null };
+  if(!t.hasSpec) return { error: '무엇으로 바꿀지 함께 말해 주세요. 예) 오늘 홍덕윤 3시로 옮겨' };
+  var after = { date: ev.date, start: ev.start, end: ev.end, allDay: !!ev.allDay };
+  var origDur = ev.allDay ? 0 : ((mins(ev.end) - mins(ev.start) + 1440) % 1440);
+  var dur = origDur > 0 ? origDur : 60;
+
+  if(t.date) after.date = t.date;
+  if(t.allDay){
+    after.allDay = true; after.start = '00:00'; after.end = '23:59';
+  }else if(t.timeParts){
+    if(ev.allDay){
+      after.allDay = false;
+      after.start = qaTargetTime(t.timeParts.period, t.timeParts.h, t.timeParts.min, '');
+      after.end = hhmm((mins(after.start) + 60) % 1440);
+    }else{
+      after.start = qaTargetTime(t.timeParts.period, t.timeParts.h, t.timeParts.min, ev.start);
+      after.end = hhmm((mins(after.start) + dur) % 1440);
+    }
+    if(!after.start) return { error: '시각을 알아듣지 못했어요.' };
+  }else if(t.deltaMins){
+    if(ev.allDay) return { error: '종일 일정은 시간을 옮길 수 없어요.' };
+    var ns = mins(ev.start) + t.deltaMins;
+    var shift = 0;
+    while(ns < 0){ ns += 1440; shift--; }
+    while(ns >= 1440){ ns -= 1440; shift++; }
+    if(shift) after.date = addDaysStr(after.date, shift);
+    after.start = hhmm(ns);
+    after.end = hhmm((ns + dur) % 1440);
+    after.allDay = false;
+  }else if(t.durationMins){
+    if(ev.allDay) return { error: '종일 일정은 길이를 바꿀 수 없어요.' };
+    after.end = hhmm((mins(after.start) + t.durationMins) % 1440);
+  }else if(!t.date){
+    return { error: '무엇으로 바꿀지 함께 말해 주세요. 예) 오늘 홍덕윤 3시로 옮겨' };
+  }
+  if(after.date === ev.date && after.start === ev.start && after.end === ev.end && after.allDay === !!ev.allDay){
+    return { error: '이미 그렇게 되어 있어요. 바뀌는 내용이 없어요.' };
+  }
+  return { after: after };
+}
+
+/* ---------- 확인 모달 ---------- */
+var qaCmdState = null;
+function qaFmtWhen(dateStr, start, end, allDay){
+  return allDay ? (dateStr + ' 종일') : (dateStr + ' ' + start + '~' + end);
+}
+function qaCmdMasterOf(ev){
+  if(!ev) return null;
+  if(ev.recurrence) return findEvent(ev.id);
+  if(ev.recurrenceId) return findEvent(ev.recurrenceId);
+  return null;
+}
+function qaCmdToastWhen(dateStr, start, end, allDay, title){
+  var d = parseYMD(dateStr);
+  var when = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + (allDay ? '종일' : timeRange(start, end));
+  return when + (title ? ' ' + title : '');
+}
+function closeQaCmd(){
+  qaCmdState = null;
+  closeSheet('qaCmdWrap');
+}
+function runQuickCommand(cmd){
+  if(!cmd || !cmd.isCommand) return null;
+  if(cmd.action === 'move' && !cmd.target.hasSpec){
+    showQaHint('무엇으로 바꿀지 함께 말해 주세요. 예) 오늘 홍덕윤 3시로 옮겨', 'warn');
+    return null;
+  }
+  if(!qaNormTitle(cmd.keyword) && !cmd.sourceTime){
+    showQaHint(cmd.action === 'delete'
+      ? '어떤 일정을 지울지 제목을 함께 말해 주세요. 예) 오늘 홍덕윤 삭제'
+      : '어떤 일정을 바꿀지 제목을 함께 말해 주세요. 예) 오늘 홍덕윤 3시로 옮겨', 'warn');
+    return null;
+  }
+  var list = qaSearchCandidates(cmd);
+  if(!list.length){
+    showQaHint('해당 일정을 못 찾았어요.', 'warn');
+    return null;
+  }
+  if(list.length === 1){ qaOpenCmdConfirm(cmd, list[0], list); return null; }
+  qaCmdState = { mode: 'candidates', cmd: cmd, candidates: list };
+  renderQaCmd();
+  if(!$('qaCmdWrap').classList.contains('open')) openSheet('qaCmdWrap');
+  return null;
+}
+function qaOpenCmdConfirm(cmd, cand, list){
+  var res = (cmd.action === 'delete') ? { after: null } : qaBuildAfter(cmd, cand);
+  if(res.error){ showQaHint(res.error, 'warn'); return; }
+  qaCmdState = { mode: 'confirm', cmd: cmd, cand: cand, after: res.after, candidates: list || null };
+  renderQaCmd();
+  if(!$('qaCmdWrap').classList.contains('open')) openSheet('qaCmdWrap');
+}
+function renderQaCmd(){
+  var st = qaCmdState;
+  if(!st) return;
+  var cmd = st.cmd;
+  var isDel = cmd.action === 'delete';
+  var isCand = st.mode === 'candidates';
+  $('qaCmdCandNote').hidden = !isCand;
+  $('qaCmdList').hidden = !isCand;
+  $('qaCmdTarget').hidden = isCand;
+  $('qaCmdDiff').hidden = isCand || isDel;
+  $('qaCmdRepNote').hidden = isCand;
+
+  if(isCand){
+    $('qaCmdTitle').textContent = isDel ? '어떤 일정을 지울까요?' : '어떤 일정을 바꿀까요?';
+    $('qaCmdCandNote').textContent = '같은 일정이 여러 개예요. ' + (isDel ? '지울' : '바꿀') + ' 일정을 골라 주세요.';
+    $('qaCmdList').innerHTML = st.candidates.map(function(c, i){
+      var when = qaFmtWhen(c.date, c.ev.start, c.ev.end, c.ev.allDay);
+      return '<button type="button" class="qa-cand" data-qa-act="pick" data-idx="' + i + '">' +
+        '<span class="qa-cand-when">' + esc(when) + '</span>' +
+        '<span class="qa-cand-title">' + esc(c.ev.title || '일정') + '</span>' +
+        '</button>';
+    }).join('');
+    $('qaCmdActions').className = 'qa-cmd-actions';
+    $('qaCmdActions').innerHTML = '<button type="button" class="btn ghost" id="qaCmdCancel" data-qa-act="cancel">취소</button>';
+    return;
+  }
+
+  var cand = st.cand, ev = cand.ev;
+  var master = qaCmdMasterOf(ev);
+  var repLabel = (master && master.recurrence) ? recurrenceLabel(master.recurrence) : '';
+  var isRec = !!repLabel;
+  $('qaCmdTitle').textContent = isDel ? '일정 삭제' : '일정 수정';
+  $('qaCmdTargetTitle').textContent = ev.title || '일정';
+  $('qaCmdTargetWhen').textContent = qaFmtWhen(ev.date, ev.start, ev.end, ev.allDay) + (repLabel ? ' · ' + repLabel : '');
+  if(isDel){
+    $('qaCmdRepNote').textContent = isRec ? '반복 일정이에요 (' + repLabel + '). 이 날만 빼거나 반복 전체를 지울 수 있어요.' : '';
+  }else{
+    $('qaCmdBefore').textContent = qaFmtWhen(ev.date, ev.start, ev.end, ev.allDay);
+    $('qaCmdAfter').textContent = qaFmtWhen(st.after.date, st.after.start, st.after.end, st.after.allDay);
+    $('qaCmdRepNote').textContent = isRec ? '반복 일정이에요 (' + repLabel + '). 이 일정만 바꾸면 나머지 반복은 그대로 남아요.' : '';
+  }
+  $('qaCmdRepNote').hidden = !isRec;
+
+  var picked = !!(st.candidates && st.candidates.length > 1);
+  var back = picked ? '<button type="button" class="btn ghost" data-qa-act="back">← 다른 일정</button>' : '';
+  var acts = $('qaCmdActions');
+  if(isDel && isRec){
+    acts.className = 'qa-cmd-actions col';
+    acts.innerHTML = back +
+      '<button type="button" class="btn danger" id="qaCmdDeleteOne" data-qa-act="delete-one">이 날만 삭제</button>' +
+      '<button type="button" class="btn danger" id="qaCmdDeleteAll" data-qa-act="delete-all">전체 반복 삭제</button>' +
+      '<button type="button" class="btn ghost" id="qaCmdCancel" data-qa-act="cancel">취소</button>';
+  }else if(isDel){
+    acts.className = 'qa-cmd-actions';
+    acts.innerHTML = back +
+      '<button type="button" class="btn ghost" id="qaCmdCancel" data-qa-act="cancel">취소</button>' +
+      '<button type="button" class="btn danger" id="qaCmdDelete" data-qa-act="delete">삭제</button>';
+  }else if(isRec){
+    acts.className = 'qa-cmd-actions col';
+    acts.innerHTML = back +
+      '<button type="button" class="btn primary" id="qaCmdApplyOne" data-qa-act="apply-one">이 일정만 수정</button>' +
+      '<button type="button" class="btn" id="qaCmdApplyAll" data-qa-act="apply-all">전체 반복 수정</button>' +
+      '<button type="button" class="btn ghost" id="qaCmdCancel" data-qa-act="cancel">취소</button>';
+  }else{
+    acts.className = 'qa-cmd-actions';
+    acts.innerHTML = back +
+      '<button type="button" class="btn ghost" id="qaCmdCancel" data-qa-act="cancel">취소</button>' +
+      '<button type="button" class="btn primary" id="qaCmdApply" data-qa-act="apply">수정 적용</button>';
+  }
+}
+function qaCmdAct(act, idx){
+  var st = qaCmdState;
+  if(!st) return;
+  if(act === 'cancel'){ closeQaCmd(); return; }
+  if(act === 'back'){
+    if(st.candidates && st.candidates.length){
+      qaCmdState = { mode: 'candidates', cmd: st.cmd, candidates: st.candidates };
+      renderQaCmd();
+    }
+    return;
+  }
+  if(act === 'pick'){
+    var cand = st.candidates && st.candidates[idx];
+    if(!cand) return;
+    var res = (st.cmd.action === 'delete') ? { after: null } : qaBuildAfter(st.cmd, cand);
+    if(res.error){ closeQaCmd(); showQaHint(res.error, 'warn'); return; }
+    qaCmdState = { mode: 'confirm', cmd: st.cmd, cand: cand, after: res.after, candidates: st.candidates };
+    renderQaCmd();
+    return;
+  }
+  if(act === 'apply') qaCommitEdit('single');
+  else if(act === 'apply-one') qaCommitEdit('one');
+  else if(act === 'apply-all') qaCommitEdit('all');
+  else if(act === 'delete') qaCommitDelete('single');
+  else if(act === 'delete-one') qaCommitDelete('one');
+  else if(act === 'delete-all') qaCommitDelete('all');
+}
+function qaAfterCmdCommit(focusDate, msg){
+  $('qaInput').value = '';
+  showQaHint('');
+  var ae = document.activeElement;
+  if(ae && ae.id === 'qaInput' && ae.blur) ae.blur();
+  selectAfterSave(focusDate || state.sel);
+  toast(msg);
+  autoSync();
+}
+function qaCommitEdit(scope){
+  var st = qaCmdState;
+  if(!st || st.mode !== 'confirm' || st.cmd.action !== 'move') return;
+  var cur = st.cand.ev, after = st.after;
+  var master = qaCmdMasterOf(cur);
+  var isRec = !!(master && master.recurrence);
+  if(!isRec) scope = 'single';
+  var undoSnap = captureUndoSnapshot();
+  var stamp = Date.now();
+  var desc = cur.title || '일정';
+  var focusDate = after.date;
+
+  if(scope === 'single'){
+    var updTitle = '';
+    state.events = state.events.map(function(x){
+      if(x.id !== cur.id) return x;
+      var upd = Object.assign({}, x, {
+        date: after.date, start: after.start, end: after.end, allDay: !!after.allDay, updatedAt: stamp
+      });
+      if(x.autoTitle || timeLikeTitle(x.title, x.start)){
+        upd.autoTitle = true;
+        upd.title = after.allDay ? '종일' : fmtTime(after.start);
+      }
+      updTitle = upd.title;
+      return normalizeEvent(upd);
+    });
+    saveEvents();
+    pushUndo(undoSnap, '수정', desc);
+    closeQaCmd();
+    qaAfterCmdCommit(focusDate, '일정을 수정했어요: ' + qaCmdToastWhen(after.date, after.start, after.end, after.allDay, updTitle));
+    return;
+  }
+
+  if(scope === 'one'){
+    var seriesId = master.id;
+    var oldOvAtOrig = findOverride(seriesId, cur.date);
+    var ovAtTarget = findOverride(seriesId, after.date);
+    var ovId = ovAtTarget ? ovAtTarget.id : (oldOvAtOrig ? oldOvAtOrig.id : uid());
+    var ovTitle = (cur.autoTitle || timeLikeTitle(cur.title, cur.start)) ? (after.allDay ? '종일' : fmtTime(after.start)) : cur.title;
+    var ovEv = normalizeEvent({
+      id: ovId, date: after.date,
+      start: after.allDay ? '00:00' : after.start,
+      end: after.allDay ? '23:59' : after.end,
+      allDay: !!after.allDay, color: cur.color, title: ovTitle, memo: cur.memo || '',
+      autoTitle: !!cur.autoTitle, recurrence: null, exdates: [], recurrenceId: seriesId,
+      deleted: false, updatedAt: stamp
+    });
+    state.events = state.events.map(function(x){
+      if(x.id === seriesId && after.date !== cur.date){
+        var ex = (x.exdates || []).slice();
+        if(ex.indexOf(cur.date) < 0) ex.push(cur.date);
+        return Object.assign({}, x, { exdates: ex.sort(), updatedAt: stamp });
+      }
+      if(oldOvAtOrig && x.id === oldOvAtOrig.id && after.date !== cur.date){
+        return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+      }
+      return x;
+    });
+    var curOv = (after.date === cur.date) ? findOverride(seriesId, after.date) : null;
+    var finalId = curOv ? curOv.id : ovId;
+    replaceEvent(normalizeEvent(Object.assign({}, ovEv, { id: finalId, updatedAt: stamp })));
+    saveEvents();
+    pushUndo(undoSnap, '수정', desc);
+    closeQaCmd();
+    qaAfterCmdCommit(focusDate, '이 날짜만 바꿨어요 · 반복은 그대로');
+    return;
+  }
+
+  /* 전체 반복 수정 */
+  var masterId = master.id;
+  var deltaDays = 0;
+  if(after.date !== cur.date){
+    deltaDays = Math.round((parseYMD(after.date).getTime() - parseYMD(cur.date).getTime()) / 86400000);
+  }
+  var updMasterTitle = (cur.autoTitle || timeLikeTitle(cur.title, cur.start)) ? (after.allDay ? '종일' : fmtTime(after.start)) : master.title;
+  state.events = state.events.map(function(x){
+    if(x.id === masterId){
+      var upd = Object.assign({}, x, {
+        start: after.allDay ? '00:00' : after.start,
+        end: after.allDay ? '23:59' : after.end,
+        allDay: !!after.allDay,
+        title: updMasterTitle,
+        autoTitle: !!(x.autoTitle || timeLikeTitle(x.title, x.start)),
+        updatedAt: stamp
+      });
+      if(deltaDays){
+        upd.date = addDaysStr(x.date, deltaDays);
+        upd.exdates = normalizeDates((x.exdates || []).map(function(d){ return addDaysStr(d, deltaDays); }));
+      }
+      return normalizeEvent(upd);
+    }
+    if(cur.recurrenceId && x.id === cur.id){
+      /* 이 날짜만 바꾼 일정에 대해 ‘전체 반복 수정’을 하면 그 회차의 개별 변경은 반복으로 합친다 */
+      return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+    }
+    if(deltaDays && x.recurrenceId === masterId && !x.deleted){
+      return Object.assign({}, x, { date: addDaysStr(x.date, deltaDays), updatedAt: stamp });
+    }
+    return x;
+  });
+  saveEvents();
+  pushUndo(undoSnap, '수정', desc);
+  closeQaCmd();
+  qaAfterCmdCommit(focusDate, '반복 일정을 수정했어요');
+}
+function qaCommitDelete(scope){
+  var st = qaCmdState;
+  if(!st || st.mode !== 'confirm' || st.cmd.action !== 'delete') return;
+  var cur = st.cand.ev;
+  var master = qaCmdMasterOf(cur);
+  var isRec = !!(master && master.recurrence);
+  if(!isRec) scope = 'single';
+  var undoSnap = captureUndoSnapshot();
+  var stamp = Date.now();
+  var desc = cur.title || '일정';
+  var focusDate = cur.date;
+  var msg = '';
+
+  if(scope === 'single'){
+    state.events = state.events.map(function(x){
+      if(x.id !== cur.id) return x;
+      return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+    });
+    msg = '일정을 삭제했어요: ' + desc;
+  }else if(scope === 'one'){
+    var seriesId = master.id;
+    var occDate = cur.date;
+    state.events = state.events.map(function(x){
+      if(x.id === seriesId){
+        var ex = (x.exdates || []).slice();
+        if(ex.indexOf(occDate) < 0) ex.push(occDate);
+        return Object.assign({}, x, { exdates: ex.sort(), updatedAt: stamp });
+      }
+      if(x.recurrenceId === seriesId && !x.deleted && x.date === occDate){
+        return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+      }
+      return x;
+    });
+    msg = '이 날짜의 일정을 뺐어요 · 반복은 계속돼요';
+  }else{
+    var sid = master.id;
+    state.events = state.events.map(function(x){
+      if(x.id === sid || x.recurrenceId === sid){
+        if(x.deleted) return x;
+        return Object.assign({}, x, { deleted: true, updatedAt: stamp });
+      }
+      return x;
+    });
+    msg = '반복 일정을 삭제했어요';
+  }
+  saveEvents();
+  pushUndo(undoSnap, '삭제', desc);
+  closeQaCmd();
+  qaAfterCmdCommit(focusDate, msg);
+}
+
 function submitQuickAdd(rawText){
   var text = String(rawText == null ? '' : rawText).trim();
   if(!text){ $('qaInput').focus(); return null; }
+  /* 말로 수정·삭제 명령이면 확인 모달로 — 명확한 명령 패턴일 때만 분기하고 아니면 기존 추가 흐름 그대로 */
+  var qcmd = parseQuickCommand(text);
+  if(qcmd && qcmd.isCommand) return runQuickCommand(qcmd);
   /* 날짜를 말하지 않았으면 화면에서 보고 있는 날짜(state.sel)와 관계없이 오늘(현재 주간) 기준 */
   var p = parseQuickAdd(text, TODAY);
   if(!p.ok || (!p.start && !p.allDay && !p.title)){
@@ -4491,7 +5197,7 @@ function bind(){
   });
   /* 캡처 단계(document)에서도 기록한다: 자식 요소가 stopPropagation()으로 이벤트를 막아도
      누르기 시작 위치(backdrop인지 시트 안인지)를 항상 정확히 붙잡는다. */
-  var SHEET_WRAP_IDS = { editorWrap: 1, syncWrap: 1, confirmWrap: 1 };
+  var SHEET_WRAP_IDS = { editorWrap: 1, syncWrap: 1, confirmWrap: 1, qaCmdWrap: 1 };
   function trackBackdropDownCapture(e){
     var t = e && e.target;
     sheetBackdropDownId = (t && t.id && SHEET_WRAP_IDS[t.id] === 1 && t === $(t.id)) ? t.id : '';
@@ -4768,6 +5474,26 @@ function bind(){
     var onBackdrop = (sheetBackdropDownId === 'confirmWrap');
     sheetBackdropDownId = '';
     if(onBackdrop) closeConfirm();   /* confirm-box 안에서 누른 드래그는 backdrop에서 떼도 닫지 않는다 */
+  });
+  /* 말로 일정 수정·삭제 확인 모달: 버튼(후보·적용·삭제·취소)과 backdrop 닫기 */
+  $('qaCmdWrap').addEventListener('click', function(e){
+    var actEl = e.target && e.target.closest ? e.target.closest('[data-qa-act]') : null;
+    if(actEl){
+      if(e.preventDefault) e.preventDefault();
+      qaCmdAct(actEl.getAttribute('data-qa-act'), Number(actEl.getAttribute('data-idx') || 0));
+      return;
+    }
+    if(e.target === this){
+      var onBackdrop = (sheetBackdropDownId === 'qaCmdWrap');
+      sheetBackdropDownId = '';
+      if(onBackdrop) closeQaCmd();
+    }
+  });
+  /* Esc: 말로 수정·삭제 확인 모달만 닫는다 (다른 시트 동작은 그대로) */
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Escape') return;
+    var qw = $('qaCmdWrap');
+    if(qw && qw.classList.contains('open')){ if(e.preventDefault) e.preventDefault(); closeQaCmd(); }
   });
   $('fAllDay').addEventListener('change', function(){
     $('timeRow').classList.toggle('off', this.checked);
@@ -5069,6 +5795,7 @@ function init(){
    ===================================================================== */
 window.__tt = {
   parseQuickAdd: parseQuickAdd,
+  parseQuickCommand: parseQuickCommand,
   submitQuickAdd: submitQuickAdd,
   expandRange: expandRange,
   eventsFor: eventsFor,
