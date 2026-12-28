@@ -433,6 +433,38 @@ input[type=date],input[type=time]{font-variant-numeric:tabular-nums}
 .switch input{width:17px;height:17px;accent-color:var(--accent);cursor:pointer}
 .times.off{opacity:.4}
 
+/* ===== 시간(시작·종료) 클릭 선택 드롭다운 =====
+   PC 크롬의 네이티브 달력 버튼(시계 아이콘)이 드롭다운 위에 겹쳐 열리지 않게 감춘다.
+   입력칸 자체(type=time)와 직접 타이핑은 그대로 동작한다. */
+input[type=time]::-webkit-calendar-picker-indicator{display:none!important;opacity:0;width:0;height:0;margin:0;padding:0}
+input[type=time][readonly]{cursor:pointer}
+.time-pop{
+  position:fixed;left:0;top:0;z-index:70;width:180px;
+  display:flex;gap:6px;padding:8px;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:14px;
+  box-shadow:var(--shadow-lg);
+}
+.time-pop[hidden]{display:none!important}
+.time-pop-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.time-pop-title{
+  font-size:11px;font-weight:750;color:var(--fg-mute);text-align:center;
+  padding:2px 0 4px;letter-spacing:.3px;flex:none;
+}
+.time-pop-list{
+  height:216px;overflow-y:auto;overscroll-behavior:contain;
+  display:flex;flex-direction:column;gap:2px;padding-right:2px;
+  scrollbar-width:thin;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+}
+.time-pop-item{
+  flex:none;width:100%;padding:8px 0;border:none;border-radius:9px;background:transparent;
+  color:var(--fg);font-size:15px;font-weight:650;line-height:1.2;
+  font-variant-numeric:tabular-nums;text-align:center;cursor:pointer;
+  transition:background .12s,color .12s;
+}
+.time-pop-item:hover,.time-pop-item:focus-visible{background:var(--panel-soft);outline:none}
+.time-pop-item.on{background:var(--accent);color:var(--accent-ink);font-weight:800}
+.time-pop-item.on:hover{background:var(--accent)}
+
 /* 설정 시트 */
 .sec{padding:6px 0 14px;border-bottom:1px solid var(--line-soft);margin-bottom:14px}
 .sec:last-of-type{border-bottom:none;margin-bottom:0}
@@ -949,6 +981,17 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
         <button type="submit" class="btn primary">저장</button>
       </div>
     </form>
+  </div>
+  <!-- 시작·종료 시간 입력칸 아래에 뜨는 시·분 선택 드롭다운 (시트 overflow에 잘리지 않게 fixed) -->
+  <div class="time-pop" id="timePop" role="dialog" aria-label="시간 선택" hidden>
+    <div class="time-pop-col">
+      <div class="time-pop-title" aria-hidden="true">시</div>
+      <div class="time-pop-list" id="tpHourList" role="listbox" aria-label="시"></div>
+    </div>
+    <div class="time-pop-col">
+      <div class="time-pop-title" aria-hidden="true">분</div>
+      <div class="time-pop-list" id="tpMinList" role="listbox" aria-label="분"></div>
+    </div>
   </div>
 </div>
 
@@ -2524,6 +2567,187 @@ function setColor(id){
     el.style.background = (c === id) ? rgba(hex, isDark() ? .24 : .13) : '';
   });
 }
+/* =====================================================================
+   시간(시작·종료) 클릭 선택 드롭다운
+   #fStart·#fEnd(input type=time)를 클릭하면 바로 아래에 시(00~23) · 분(00~50, 10분 단위)
+   두 칸이 열린다. 시를 누르면 유지(분도 이어서 고름), 분을 누르면 값 적용 후 닫힘.
+   값은 입력칸에 넣고 input·change 이벤트를 그대로 보내 기존 연동(syncEndToStart 등)을 탄다.
+   직접 타이핑한 값은 유지되며, 강조는 10분 단위 목록과 정확히 일치할 때만 표시한다.
+   ===================================================================== */
+var TIME_POP_MINS = [0, 10, 20, 30, 40, 50];
+var timePopState = { open: false, input: null };
+function timePopEl(){ return $('timePop'); }
+function initTimePop(){
+  var hl = $('tpHourList'), ml = $('tpMinList');
+  if(!hl || !ml) return;
+  var h = '', i;
+  for(i = 0; i < 24; i++){
+    h += '<button type="button" class="time-pop-item" role="option" aria-selected="false" data-h="' + i + '">' + pad(i) + '</button>';
+  }
+  hl.innerHTML = h;
+  var m = '';
+  TIME_POP_MINS.forEach(function(v){
+    m += '<button type="button" class="time-pop-item" role="option" aria-selected="false" data-m="' + v + '">' + pad(v) + '</button>';
+  });
+  ml.innerHTML = m;
+}
+function timePopParts(v){
+  var mt = /^(\d{1,2}):(\d{2})/.exec(String(v || ''));
+  if(!mt) return { h: null, m: null };
+  return { h: Number(mt[1]), m: Number(mt[2]) };
+}
+function timePopSync(){
+  var pop = timePopEl();
+  if(!pop || !timePopState.open || !timePopState.input) return;
+  var parts = timePopParts(timePopState.input.value);
+  Array.prototype.forEach.call(pop.querySelectorAll('.time-pop-item'), function(el){
+    var hv = el.getAttribute('data-h');
+    var on = (hv !== null && hv !== '')
+      ? (parts.h !== null && Number(hv) === parts.h)
+      : (parts.m !== null && Number(el.getAttribute('data-m')) === parts.m);
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+function timePopScrollActive(){
+  var pop = timePopEl();
+  if(!pop || !timePopState.open) return;
+  Array.prototype.forEach.call(pop.querySelectorAll('.time-pop-list'), function(list){
+    var act = null;
+    Array.prototype.forEach.call(list.children, function(el){
+      if(!act && el.classList && el.classList.contains('on')) act = el;
+    });
+    if(!act) return;
+    var ar = act.getBoundingClientRect ? act.getBoundingClientRect() : null;
+    var lr = list.getBoundingClientRect ? list.getBoundingClientRect() : null;
+    var pos = (ar && lr) ? (list.scrollTop + (ar.top - lr.top)) : (act.offsetTop || 0);
+    var ah = (ar && ar.height) || act.offsetHeight || 0;
+    var top = pos - ((list.clientHeight || 0) - ah) / 2;
+    list.scrollTop = Math.max(0, top);
+  });
+}
+function timePopPosition(){
+  var pop = timePopEl(), inp = timePopState.input;
+  if(!pop || !timePopState.open || !inp) return;
+  var r = inp.getBoundingClientRect();
+  var vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  var vh = window.innerHeight || document.documentElement.clientHeight || 844;
+  var w = pop.offsetWidth || 180;
+  var h = pop.offsetHeight || 236;
+  if(w > vw - 16) w = Math.max(120, vw - 16);
+  var left = Math.min(Math.max(8, r.left), Math.max(8, vw - w - 8));
+  var top = r.bottom + 6;
+  if(top + h > vh - 8){
+    var above = r.top - 6 - h;
+    top = above >= 8 ? above : Math.max(8, vh - h - 8);
+  }
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+}
+function openTimePop(inp){
+  var pop = timePopEl();
+  if(!pop || !inp) return;
+  if(timePopState.open && timePopState.input === inp){ timePopPosition(); return; }
+  if(timePopState.input && timePopState.input.setAttribute) timePopState.input.setAttribute('aria-expanded', 'false');
+  timePopState.open = true;
+  timePopState.input = inp;
+  pop.hidden = false;
+  pop.classList.add('open');
+  if(inp.setAttribute) inp.setAttribute('aria-expanded', 'true');
+  timePopSync();
+  timePopPosition();
+  timePopScrollActive();
+}
+function closeTimePop(){
+  var pop = timePopEl();
+  if(timePopState.input && timePopState.input.setAttribute) timePopState.input.setAttribute('aria-expanded', 'false');
+  timePopState.open = false;
+  timePopState.input = null;
+  if(!pop) return;
+  pop.hidden = true;
+  pop.classList.remove('open');
+}
+function isTimePopOpen(){ return timePopState.open; }
+function applyTimePopValue(inp, h, m){
+  if(!(h >= 0 && h <= 23)) h = 9;
+  if(!(m >= 0 && m <= 59)) m = 0;
+  var nv = pad(h) + ':' + pad(m);
+  if(inp.value !== nv){
+    inp.value = nv;
+    try{
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }catch(err){}
+  }
+}
+function onTimePopClick(e){
+  var t = e && e.target;
+  var item = t && t.closest ? t.closest('.time-pop-item') : null;
+  if(!item) return;
+  var inp = timePopState.input;
+  if(!inp) return;
+  var cur = timePopParts(inp.value);
+  var h = cur.h !== null ? cur.h : 9;
+  var m = cur.m !== null ? cur.m : 0;
+  var isMin = item.getAttribute('data-m') !== null;
+  if(isMin) m = Number(item.getAttribute('data-m'));
+  else h = Number(item.getAttribute('data-h'));
+  applyTimePopValue(inp, h, m);
+  timePopSync();
+  if(isMin){
+    closeTimePop();          /* 분을 고르면 바로 적용하고 닫는다 */
+  }else{
+    timePopPosition();       /* 시를 고르면 분도 이어서 고를 수 있게 열어 둔다 */
+  }
+}
+function bindTimePop(){
+  initTimePop();
+  var startEl = $('fStart'), endEl = $('fEnd'), pop = timePopEl(), allDay = $('fAllDay');
+  if(!startEl || !endEl || !pop) return;
+  /* 터치 기기에서는 탭할 때 OS 네이티브 시간 선택창이 드롭다운을 가리므로 입력칸을 readonly로 둔다.
+     (PC에서는 직접 타이핑 그대로 가능) */
+  var coarse = false;
+  try{ coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }catch(err){}
+  [startEl, endEl].forEach(function(inp){
+    if(coarse && inp.setAttribute) inp.setAttribute('readonly', 'readonly');
+    inp.setAttribute('aria-haspopup', 'listbox');
+    inp.setAttribute('aria-expanded', 'false');
+    inp.addEventListener('click', function(){
+      if(allDay && allDay.checked) return;
+      openTimePop(inp);
+    });
+    inp.addEventListener('input', function(){ if(timePopState.input === inp) timePopSync(); });
+    inp.addEventListener('change', function(){ if(timePopState.input === inp) timePopSync(); });
+    inp.addEventListener('keydown', function(e){
+      if(e.key === 'Escape' && timePopState.open && timePopState.input === inp){
+        if(e.stopPropagation) e.stopPropagation();
+        closeTimePop();
+      }
+    });
+  });
+  pop.addEventListener('click', onTimePopClick);
+  /* 바깥 클릭으로 닫기 (입력칸 자신·라벨 클릭은 제외) */
+  document.addEventListener('click', function(e){
+    if(!timePopState.open) return;
+    var t = e && e.target;
+    if(!t || !t.closest) return;
+    if(t.closest('#timePop')) return;
+    if(timePopState.input && t === timePopState.input) return;
+    if(timePopState.input && t.closest('label[for="' + timePopState.input.id + '"]')) return;
+    closeTimePop();
+  });
+  /* Esc로 닫기 */
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape' && timePopState.open){ closeTimePop(); }
+  });
+  /* 시트 스크롤·화면 크기 변경이면 닫는다 */
+  var edSheet = document.querySelector('#editorWrap .sheet');
+  if(edSheet && edSheet.addEventListener){
+    edSheet.addEventListener('scroll', function(){ if(timePopState.open) closeTimePop(); }, { passive: true });
+  }
+  window.addEventListener('resize', function(){ if(timePopState.open) closeTimePop(); });
+}
+
 function openSheet(id){
   var w = $(id);
   if(!w) return;
@@ -2535,12 +2759,14 @@ function openSheet(id){
 function closeSheet(id){
   var w = $(id);
   if(!w) return;
+  if(id === 'editorWrap') closeTimePop();
   w.classList.remove('open');
   w.setAttribute('aria-hidden', 'true');
   if(!document.querySelector('.sheet-wrap.open')) document.body.style.overflow = '';
   ttPopClosedLayers([id]);   /* UI로 닫았으면 history 항목 되돌리기 (popstate로 닫는 중이면 스택만 정리) */
 }
 function closeAllSheets(){
+  closeTimePop();
   var closed = [];
   Array.prototype.forEach.call(document.querySelectorAll('.sheet-wrap.open'), function(w){
     if(w && w.id) closed.push(w.id);
@@ -2558,6 +2784,7 @@ function roundNowToHalf(){
 }
 
 function openEditor(existing, preset, occDate){
+  closeTimePop();
   state.endTouched = false;
   state.seriesId = '';
   state.occDate = '';
@@ -5497,8 +5724,11 @@ function bind(){
   });
   $('fAllDay').addEventListener('change', function(){
     $('timeRow').classList.toggle('off', this.checked);
+    if(this.checked) closeTimePop();
     updateDurHint();
   });
+  /* 시작·종료 시간 클릭 선택 드롭다운 (시·분 숫자 칸) */
+  bindTimePop();
   /* 시작시간 변경(input·change 둘 다, 같은 값으로 연속 호출돼도 결과가 같다) → 종료시간이 길이를 유지하며 따라온다 */
   $('fStart').addEventListener('change', syncEndToStart);
   $('fStart').addEventListener('input', syncEndToStart);
@@ -5830,7 +6060,11 @@ window.__tt = {
   HOLIDAYS: HOLIDAYS,
   OBSERVANCES: OBSERVANCES,
   weekRangeLabel: weekRangeLabel,
-  state: state
+  state: state,
+  timePopEl: timePopEl,
+  isTimePopOpen: isTimePopOpen,
+  openTimePop: openTimePop,
+  closeTimePop: closeTimePop
 };
 
 if(document.readyState === 'loading'){
