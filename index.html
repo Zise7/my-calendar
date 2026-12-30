@@ -832,6 +832,13 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   body.dragging-event{cursor:grabbing}
   body.dragging-event .chip{cursor:grabbing}
 }
+/* ===================== 누르는 요소만 꾹 누르기 글자 드래그 방지 =====================
+   버튼·탭·칩·날짜 칸 같은 '버튼 형식' 컨트롤에만 적용한다. 본문 글·설명·입력칸(input·textarea·select)·SQL은 그대로 선택·복사된다. */
+button,[role="button"],summary,.btn,.icon-btn,.seg-btn,.month-label,.qa-mic,.qa-go,.qa-plus,.fab,
+.day-thumb-close,.day-close,.qa-cmd-close,.color-chip,.dow-btn,.scope-btn,.time-pop-item,.qa-cand,
+.achip,.chip,.evt,.cell,.switch,#toastAct{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+}
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
@@ -6076,7 +6083,7 @@ if(document.readyState === 'loading'){
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js?v=1', { updateViaCache: 'none' }).catch(function () {});
+    navigator.serviceWorker.register('./sw.js?v=2', { updateViaCache: 'none' }).catch(function () {});
   });
 }
 })();
