@@ -559,6 +559,14 @@ input.qa-input::placeholder{color:var(--fg-mute);font-size:12.5px}
 }
 .qa-hint.warn{color:var(--sun)}
 .qa-hint[hidden]{display:none}
+/* 음성 인식 전체 문장 미리보기 — 입력칸이 좁아 끝말이 잘려도 여기서는 줄바꿈으로 전부 보인다 */
+.qa-voice{
+  margin:0;padding:8px 16px;flex:none;font-size:12.5px;line-height:1.55;font-weight:650;
+  color:var(--fg);background:var(--accent-soft);border-bottom:1px solid var(--line-soft);
+  white-space:normal;overflow:visible;overflow-wrap:anywhere;word-break:break-word;
+}
+.qa-voice.listening{color:var(--accent)}
+.qa-voice[hidden]{display:none}
 body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
 
 /* ===================== 반복 설정 ===================== */
@@ -644,7 +652,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .day-panel.mobile-open.day-static{animation:none}
   /* prefers-reduced-motion에서는 맨 아래 전역 규칙이 모든 animation·transition을 끈다 */
   .day-panel.mobile-open::before{content:"";flex:none;width:38px;height:4px;border-radius:99px;background:var(--line-strong);margin:10px auto 0}
-  .day-panel.mobile-open .quickadd,.day-panel.mobile-open .qa-hint{display:none}
+  .day-panel.mobile-open .quickadd,.day-panel.mobile-open .qa-hint,.day-panel.mobile-open .qa-voice{display:none}
   .day-panel.mobile-open .day-head{display:flex!important;padding:8px 16px 11px}
   .day-panel.mobile-open .day-head .btn.primary{padding:7px 11px;font-size:12px}
   .day-panel.mobile-open .day-head .day-close{display:inline-flex;flex:none}
@@ -676,6 +684,7 @@ body.qa-listening .qa-input{border-color:var(--accent);background:var(--panel)}
   .quickadd .qa-plus{order:-1}
   .quickadd .qa-mic{order:1}
   .qa-hint{border:0;border-radius:14px}
+  .qa-voice{border:0;border-radius:14px;padding:9px 14px;font-size:12.5px;line-height:1.6}
   .fab{display:none}
 }
 @media (max-width:700px){
@@ -891,6 +900,7 @@ button,[role="button"],summary,.btn,.icon-btn,.seg-btn,.month-label,.qa-mic,.qa-
         <button class="btn primary" id="addBtn">＋ 일정</button>
         <button type="button" class="icon-btn day-close" id="dayCloseBtn" aria-label="하루 시간표 닫기">✕</button>
       </div>
+      <p class="qa-voice" id="qaVoicePreview" role="status" aria-live="polite" hidden></p>
       <div class="quickadd" id="quickAddBar">
         <button type="button" class="qa-mic" id="micBtn" aria-label="말로 일정 추가" aria-pressed="false" title="말로 일정 추가">
           <span class="em" aria-hidden="true">🎤</span><span class="qa-lbl">말로 추가</span>
@@ -4815,6 +4825,7 @@ function qaCmdAct(act, idx){
 function qaAfterCmdCommit(focusDate, msg){
   $('qaInput').value = '';
   showQaHint('');
+  voiceHidePreview();
   var ae = document.activeElement;
   if(ae && ae.id === 'qaInput' && ae.blur) ae.blur();
   selectAfterSave(focusDate || state.sel);
@@ -4980,10 +4991,20 @@ function qaCommitDelete(scope){
 function submitQuickAdd(rawText){
   /* 아직 듣는 중이면 바로 제출하지 않는다 — 인식을 멈춰 마지막(최종) 문장까지 받은 뒤 onend에서 제출한다.
      (말 끝 “7시로 변경”이 아직 interim에 안 들어온 채로 먼저 추가돼 버리는 것을 막는다) */
-  if(listening && recog){
+  if(listening){
     voiceSubmitPending = true;
-    try{ recog.stop(); }catch(e){ voiceSubmitPending = false; setListening(false); }
-    return null;
+    voiceStopRequested = true;
+    voiceClearRestart();
+    if(voiceEngineAlive && recog){
+      try{ recog.stop(); return null; }catch(e){}
+    }
+    /* 엔진이 잠시 끊겨 다시 시작을 기다리던 순간이거나 stop()이 실패하면, 기다리지 않고 지금 문장으로 제출 */
+    voiceSubmitPending = false;
+    voiceStopRequested = false;
+    voiceSessionEnded = true;
+    voiceEngineAlive = false;
+    setListening(false);
+    rawText = $('qaInput') ? $('qaInput').value : rawText;
   }
   var text = String(rawText == null ? '' : rawText).trim();
   if(!text){ $('qaInput').focus(); return null; }
@@ -5016,6 +5037,7 @@ function submitQuickAdd(rawText){
     pushUndo(undoSnap, '추가', ev.title);
     $('qaInput').value = '';
     showQaHint('');
+    voiceHidePreview();
     selectAfterSave(ev.date);
     toast('일정 추가됨: ' + quickToastLabel(ev), {
       label: '수정',
@@ -5030,9 +5052,29 @@ function submitQuickAdd(rawText){
   return commitQuick();
 }
 
-/* ---------- 음성 인식 ---------- */
+/* ---------- 음성 인식 ----------
+   continuous 모드로 계속 들으며, 사용자가 🎤를 다시 누르거나 [추가]/Enter를 누를 때만 멈춘다.
+   브라우저가 스스로 onend를 보내면(안드로이드 크롬은 침묵이 길면 끊는다) 새 인식기로 다시 이어 듣는다.
+   - results 는 resultIndex와 무관하게 0번부터 끝까지 전부 모아 final·interim 조각을 각각 잇는다.
+   - 다시 시작한 인식기가 results 를 처음부터 다시 보내거나 겹쳐 보내도, 이미 확정된 문장에 중복으로 붙지 않게 합친다.
+   - 확정(final) 결과가 화면에 이미 보이던 음성 문장보다 잘려서 짧게 오면(예: 꼬리 “로 변경”이 빠짐) 덮어쓰지 않고 보호한다.
+     단, 사용자가 입력칸을 직접 고치거나 지운 경우(voiceUserEdited)에는 보호하지 않는다. */
 var recog = null, listening = false, voiceGotText = false, voiceFinalized = false;
 var voiceSubmitPending = false;
+var voiceStopRequested = false;    /* 사용자가 🎤 재탭·[추가]·오류·백그라운드로 끝내서 onend 에서 재시작하지 않을 상태 */
+var voiceSessionEnded = false;     /* 이번 듣기 세션이 완전히 끝났는지 (뒤늦은 onresult 무시) */
+var voiceEngineAlive = false;      /* 지금 인식기 인스턴스가 결과를 받는 중인지 */
+var voiceRestartTimer = null;      /* 엔진이 스스로 끊겼을 때 다시 시작하는 예약 */
+var voiceFastRestarts = 0;         /* 시작하자마자 연달아 끊길 때 무한 재시작 방지 */
+var voiceInstanceStartedAt = 0;
+var voiceInstanceBase = '';        /* 이 인식기 인스턴스가 시작될 때 이미 확정돼 있던 문장 */
+var voiceCommittedFinal = '';      /* 이번 듣기 세션에서 지금까지 확정(final)된 전체 문장 */
+var voiceLastDisplay = '';         /* 화면에 보여 준 마지막 음성 문장 */
+var voiceLastWritten = '';         /* 앱이 마지막으로 입력칸에 써 넣은 문장 */
+var voiceUserEdited = false;       /* 사용자가 입력칸을 직접 고치거나 지운 경우 */
+var VOICE_HINT_START = '듣고 있어요… “내일 오전 9시 반 회의”처럼 말해 보세요.';
+var VOICE_HINT_LISTEN = '듣고 있어요… 계속 말하거나, 마치려면 🎤를 다시 누르거나 [추가]를 누르세요.';
+var VOICE_HINT_DONE = '인식됐어요. 확인 후 [추가]를 눌러 주세요.';
 function showQaHint(msg, kind){
   var el = $('qaHint');
   if(!el) return;
@@ -5054,95 +5096,321 @@ function setListening(on){
   var inp = $('qaInput');
   if(inp) inp.placeholder = listening ? '듣고 있어요… 말해 주세요' : '예: 오후 3시 김대원 씨 일정';
 }
+
+/* ---------- 음성 문장 합치기 · 미리보기 도우미 ---------- */
+function voiceNormText(s){ return String(s == null ? '' : s).replace(/\s+/g, ''); }
+function voiceCleanText(s){ return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+/* 한 results 목록 안의 조각은 엔진이 준 띄어쓰기를 그대로 이어 붙인다 (예: “7시” + “로 변경”) */
+function voiceJoinChunks(parts){
+  var out = '';
+  for(var i = 0; i < parts.length; i++){
+    var t = String(parts[i] == null ? '' : parts[i]);
+    if(t) out += t;
+  }
+  return out;
+}
+/* 서로 다른 세션(재시작 전·후)의 문장 경계를 이을 때:
+   조사·어미로 시작하면 그대로 붙이고(“7시”+“로 변경” → “7시로 변경”), 새 단어로 시작하면 공백을 하나 둠 (“다음 주 월요일”+“손재원” → “다음 주 월요일 손재원”) */
+function voiceJoinBoundary(a, b){
+  a = String(a == null ? '' : a); b = String(b == null ? '' : b);
+  if(!a) return b;
+  if(!b) return a;
+  if(/\s$/.test(a) || /^\s/.test(b)) return a + b;
+  if(/^(?:로|으로|를|을|이|가|은|는|에|에서|에게|께|와|과|도|만|부터|까지|요|님|씨|해|해서|하고|하면|하라|하여|라|라고|입니다|이다)/.test(b)) return a + b;
+  return a + ' ' + b;
+}
+function voiceDropFirstNorm(s, k){
+  var str = String(s), n = 0, i = 0;
+  for(; i < str.length && n < k; i++){ if(!/\s/.test(str.charAt(i))) n++; }
+  return str.slice(i).replace(/^\s+/, '');
+}
+/* base(이미 확정된 문장) + add(새 조각) — 겹치는 부분은 한 번만 남긴다 */
+function voiceMergeAccumulated(base, add){
+  var b = voiceCleanText(base), a = voiceCleanText(add);
+  if(!a) return b;
+  if(!b) return a;
+  var bn = voiceNormText(b), an = voiceNormText(a);
+  if(an.indexOf(bn) === 0) return a;     /* 새 조각이 확정 문장 전체로 시작(누적 재전송) → 겹쳐 붙이지 않고 새 조각 */
+  if(bn.indexOf(an) >= 0) return b;      /* 이미 확정 문장 안에 있는 조각 → 무시 */
+  var maxOv = Math.min(bn.length, an.length);
+  for(var k = maxOv; k >= 1; k--){
+    if(bn.slice(bn.length - k) === an.slice(0, k)){
+      var rest = voiceDropFirstNorm(a, k);
+      return rest ? voiceJoinBoundary(b, rest) : b;
+    }
+  }
+  return voiceJoinBoundary(b, a);
+}
+function voiceShowPreview(msg, kind){
+  var el = $('qaVoicePreview');
+  if(!el) return;
+  el.hidden = false;
+  el.textContent = msg;
+  el.className = 'qa-voice' + (kind ? ' ' + kind : '');
+}
+function voiceHidePreview(){
+  var el = $('qaVoicePreview');
+  if(!el) return;
+  el.hidden = true;
+  el.textContent = '';
+  el.className = 'qa-voice';
+}
+function voicePreviewDone(sentence){
+  voiceShowPreview('인식됨: ' + sentence + ' — 확인 후 [추가]를 눌러 주세요.', 'done');
+}
+function voiceWriteInput(s){
+  var inp = $('qaInput');
+  if(!inp) return;
+  inp.value = s;
+  voiceLastWritten = s;
+  voiceUserEdited = false;
+  voiceGotText = true;
+  /* 좁은 입력칸에서도 끝말이 보이게 커서를 맨 끝으로 스크롤해 둔다 */
+  try{ inp.scrollLeft = inp.scrollWidth; }catch(e){}
+}
+function voiceClearRestart(){
+  if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer = null; }
+}
+/* 듣기가 끝난 화면(안내 힌트 + 전체 문장 미리보기) — 한 번만 */
+function voiceMarkDoneUI(){
+  if(voiceFinalized) return false;
+  voiceFinalized = true;
+  if(!voiceGotText) return true;
+  var shown = $('qaInput') ? voiceCleanText($('qaInput').value) : '';
+  if(shown){
+    showQaHint(VOICE_HINT_DONE, 'ok');
+    voicePreviewDone(shown);
+  }else{
+    voiceHidePreview();
+  }
+  return true;
+}
+function voiceFailStop(msg){
+  voiceStopRequested = true;
+  voiceSessionEnded = true;
+  voiceClearRestart();
+  voiceEngineAlive = false;
+  setListening(false);
+  voiceMarkDoneUI();               /* 문장이 있으면 미리보기는 「인식됨: …」로 바꿔 둔다 */
+  showQaHint(msg, 'warn');         /* 경고 안내가 마지막에 보이게 */
+  voiceFinalized = true;
+}
+
+/* 인식 결과 — results 0번부터 끝까지 전부 모아 final·interim 을 각각 잇는다 (예전엔 resultIndex 앞을 버렸다) */
+function voiceHandleResult(ev){
+  if(voiceSessionEnded) return;
+  var finalParts = [], interimParts = [];
+  var results = (ev && ev.results) || [];
+  for(var i = 0; i < results.length; i++){
+    var r = results[i];
+    var alt = r && (r[0] || r);
+    var txt = alt && alt.transcript ? String(alt.transcript) : '';
+    if(!txt) continue;
+    if(r && r.isFinal) finalParts.push(txt); else interimParts.push(txt);
+  }
+  var sessionFinal = voiceCleanText(voiceJoinChunks(finalParts));
+  var sessionInterim = voiceCleanText(voiceJoinChunks(interimParts));
+  var newFinal = sessionFinal ? voiceMergeAccumulated(voiceInstanceBase, sessionFinal) : voiceCommittedFinal;
+  var candidate = sessionInterim ? voiceMergeAccumulated(newFinal, sessionInterim) : newFinal;
+  candidate = voiceCleanText(candidate);
+  if(!candidate) return;
+  /* final 결과가 화면에 이미 보이던 음성 문장보다 잘려서 짧게 들어오면(빈 값 포함) 덮어쓰지 않고 보호한다.
+     사용자가 입력칸을 직접 고치거나 지운 경우(voiceUserEdited)에는 보호하지 않는다 */
+  if(sessionFinal && voiceLastDisplay && !voiceUserEdited){
+    var pn = voiceNormText(voiceLastDisplay), cn = voiceNormText(candidate);
+    if(!cn || (pn.length > cn.length && pn.indexOf(cn) >= 0)){
+      candidate = voiceLastDisplay;
+      newFinal = candidate;
+    }
+  }
+  voiceCommittedFinal = newFinal;
+  voiceLastDisplay = candidate;
+  voiceWriteInput(candidate);
+  if(listening && !voiceStopRequested){
+    showQaHint(VOICE_HINT_LISTEN);
+    voiceShowPreview('듣는 중: ' + candidate, 'listening');
+  }else{
+    /* [추가]를 눌러 멈추는 중이거나 막 멈춘 뒤 도착한 마지막 결과 */
+    voicePreviewDone(candidate);
+  }
+}
+
+function voiceHandleError(ev){
+  if(voiceSessionEnded) return;
+  var code = ev && ev.error;
+  if(code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture' || code === 'language-not-supported'){
+    /* 권한 거부·마이크 장치 오류 — 다시 시작해도 소용없으니 즉시 멈추고 마이크를 놓는다 */
+    voiceStopRequested = true;
+    voiceSessionEnded = true;
+    voiceClearRestart();
+    voiceEngineAlive = false;
+    setListening(false);
+    voiceHidePreview();
+    voiceFinalized = true;   /* onend 의 “인식됐어요” 안내가 이 경고를 덮지 않게 */
+    if(code === 'not-allowed' || code === 'service-not-allowed'){
+      showQaHint('마이크 권한이 꺼져 있어요. 주소창의 자물쇠에서 마이크를 허용하거나, 입력칸에 키보드 🎤로 말해 주세요.', 'warn');
+    }else if(code === 'audio-capture'){
+      showQaHint('마이크를 잡지 못했어요. 다른 앱이 마이크를 쓰고 있는지 확인하거나, 입력칸에 키보드 🎤로 말해 주세요.', 'warn');
+    }else{
+      showQaHint('음성 인식을 쓰지 못했어요. 입력칸에 직접 쓰거나 키보드 🎤를 써 주세요.', 'warn');
+    }
+    try{ if(recog){ if(recog.abort) recog.abort(); else recog.stop(); } }catch(e){}
+    return;
+  }
+  if(code === 'no-speech'){
+    /* 아직 말이 안 들린 것뿐 — 계속 듣는다 */
+    if(listening && !voiceStopRequested) showQaHint(voiceGotText ? VOICE_HINT_LISTEN : VOICE_HINT_START);
+    return;
+  }
+  if(code === 'aborted') return;   /* 우리가 멈춘 stop()/abort() 에서 오는 정상 신호 */
+  if(listening && !voiceStopRequested) showQaHint('음성 인식이 잠시 흔들렸어요. 계속 듣고 있어요…', 'warn');
+}
+
+function voiceHandleEnd(engine){
+  if(engine !== recog) return;
+  voiceEngineAlive = false;
+  /* 사용자가 아직 끄지 않았고 [추가] 대기도 아니면 → 엔진이 스스로 끊은 것. 다시 시작해 이어 듣는다.
+     (이미 확정된 문장 voiceCommittedFinal 은 그대로 남아 새 인식기 결과에 이어 붙는다) */
+  if(listening && !voiceStopRequested && !voiceSubmitPending && !voiceSessionEnded){
+    /* 엔진이 스스로 끊을 때 마지막 interim 이 final 로 안 바뀐 채 사라질 수 있다 —
+       화면에 이미 받아 둔 문장을 확정 문장으로 넘겨야 다음 인식기 결과에 이어 붙는다(안 날아감) */
+    if(voiceLastDisplay && voiceNormText(voiceLastDisplay) !== voiceNormText(voiceCommittedFinal)){
+      voiceCommittedFinal = voiceLastDisplay;
+    }
+    voiceScheduleRestart();
+    return;
+  }
+  if(voiceSessionEnded) return;
+  voiceClearRestart();
+  var wasPending = voiceSubmitPending;
+  voiceSubmitPending = false;
+  voiceStopRequested = false;
+  voiceSessionEnded = true;
+  setListening(false);
+  var gotFinal = !!voiceNormText(voiceCommittedFinal);
+  voiceMarkDoneUI();
+  if(wasPending){
+    /* 듣는 중에 [추가]/Enter를 눌러 미뤄 둔 제출 — 최종 문장으로 다시 판단한다.
+       마지막 말을 받지 못한 채 멈췄으면 중간 문장을 그대로 추가하지 않고 한 번 더 확인받는다 */
+    var pendingText = $('qaInput') ? $('qaInput').value : '';
+    if(!pendingText || !String(pendingText).trim()){
+      showQaHint('아직 아무 말도 들리지 않았어요. 다시 눌러 말해 주세요.', 'warn');
+    }else if(gotFinal){
+      submitQuickAdd(pendingText);
+    }else{
+      showQaHint('마지막 말까지 다 듣지 못했어요. 입력칸의 문장을 확인하고 한 번 더 [추가]를 눌러 주세요.', 'warn');
+      voiceShowPreview('인식된 문장: ' + voiceCleanText(pendingText) + ' — 확인 후 한 번 더 [추가]를 눌러 주세요.', 'done');
+    }
+  }
+}
+
+function voiceScheduleRestart(){
+  voiceClearRestart();
+  if(!listening || voiceStopRequested || voiceSubmitPending || voiceSessionEnded) return;
+  var elapsed = Date.now() - voiceInstanceStartedAt;
+  if(elapsed < 500) voiceFastRestarts++; else voiceFastRestarts = 0;
+  if(voiceFastRestarts > 5){
+    voiceFailStop('음성 인식이 자꾸 끊겨서 멈췄어요. 다시 마이크를 눌러 말해 주세요.');
+    return;
+  }
+  voiceRestartTimer = setTimeout(voiceRestartTick, 120);
+}
+function voiceRestartTick(){
+  voiceRestartTimer = null;
+  if(!listening || voiceStopRequested || voiceSubmitPending || voiceSessionEnded) return;
+  if(voiceStartEngine()) return;
+  voiceFastRestarts++;
+  if(voiceFastRestarts > 5){
+    voiceFailStop('음성 인식이 자꾸 끊겨서 멈췄어요. 다시 마이크를 눌러 말해 주세요.');
+    return;
+  }
+  voiceRestartTimer = setTimeout(voiceRestartTick, 120);
+}
+
+/* 인식기 인스턴스를 만든다 — 처음 시작과 자동 재시작 모두 이 함수를 쓴다 */
+function voiceStartEngine(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return false;
+  var engine;
+  try{ engine = new SR(); }catch(e){ return false; }
+  /* 이 인식기 인스턴스의 results 목록은 지금까지 확정된 문장 뒤에 이어 붙인다 */
+  voiceInstanceBase = voiceCommittedFinal;
+  engine.lang = 'ko-KR';
+  engine.interimResults = true;
+  engine.continuous = true;   /* 말을 마쳐도 스스로 끊지 않는다 — 멈추는 건 🎤 재탭·[추가]·오류·백그라운드뿐 */
+  engine.maxAlternatives = 1;
+  engine.onstart = function(){
+    if(engine !== recog) return;
+    if(listening && !voiceStopRequested) showQaHint(voiceGotText ? VOICE_HINT_LISTEN : VOICE_HINT_START);
+  };
+  engine.onresult = function(ev){ if(engine === recog) voiceHandleResult(ev); };
+  engine.onerror = function(ev){ if(engine === recog) voiceHandleError(ev); };
+  engine.onend = function(){ voiceHandleEnd(engine); };
+  recog = engine;
+  voiceEngineAlive = true;
+  voiceInstanceStartedAt = Date.now();
+  try{
+    engine.start();
+  }catch(e){
+    voiceEngineAlive = false;
+    return false;
+  }
+  return true;
+}
+
+/* 🎤 버튼을 다시 눌렀을 때 — 사용자가 직접 끝냄 */
+function voiceStopByUser(){
+  voiceStopRequested = true;
+  voiceClearRestart();
+  if(voiceEngineAlive && recog){
+    try{ recog.stop(); }catch(e){}
+  }
+  setListening(false);
+  voiceMarkDoneUI();
+}
+
+/* 백그라운드 전환·페이지 이탈 — 재시작 없이 즉시 깨끗하게 마이크를 놓는다 */
+function voiceStopForHidden(){
+  if(!listening && !voiceEngineAlive) return;
+  voiceStopRequested = true;
+  voiceSessionEnded = true;
+  voiceClearRestart();
+  var eng = recog;
+  voiceEngineAlive = false;
+  setListening(false);
+  try{ if(eng){ if(eng.abort) eng.abort(); else eng.stop(); } }catch(e){}
+  voiceMarkDoneUI();
+}
+
 function startVoice(){
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(listening && recog){ try{ recog.stop(); }catch(e){} setListening(false); return; }
+  if(listening){ voiceStopByUser(); return; }
   if(!SR){
     showQaHint('이 화면에서는 상단 마이크가 막혀 있어요. 아래 입력칸을 눌러 키보드 🎤로 말한 뒤 [추가]를 눌러 주세요. (영어로 나오면 키보드 마이크의 언어/⚙️에서 한국어를 골라 주세요)', 'warn');
     if($('qaInput').focus) $('qaInput').focus();
     return;
   }
-  try{
-    recog = new SR();
-  }catch(e){
-    showQaHint('마이크를 시작하지 못했어요. 입력칸에 직접 쓰거나 키보드 🎤를 써 주세요.', 'warn');
-    return;
-  }
+  /* 새 듣기 세션 — 이전 세션의 문장·상태를 모두 비운다 */
   voiceGotText = false;
   voiceFinalized = false;
   voiceSubmitPending = false;
-  recog.lang = 'ko-KR';
-  recog.interimResults = true;
-  recog.continuous = false;
-  recog.maxAlternatives = 1;
-
-  recog.onstart = function(){ showQaHint('듣고 있어요… “내일 오전 9시 반 회의”처럼 말해 보세요.'); };
-  recog.onresult = function(ev){
-    var finalText = '', interim = '';
-    var results = (ev && ev.results) || [];
-    var from = (ev && typeof ev.resultIndex === 'number') ? ev.resultIndex : 0;
-    for(var i = from; i < results.length; i++){
-      var r = results[i];
-      var alt = r && (r[0] || r);
-      var txt = alt && alt.transcript ? String(alt.transcript) : '';
-      if(r && r.isFinal) finalText += txt; else interim += txt;
-    }
-    var live = (finalText || interim).trim();
-    if(live && !voiceFinalized){ $('qaInput').value = live; voiceGotText = true; }
-    /* 음성은 입력칸까지만 채운다 — 일정 등록은 사용자가 [추가]를 누르거나 Enter를 칠 때만 */
-    if(finalText.trim() && !voiceFinalized){
-      $('qaInput').value = finalText.trim();
-      voiceFinalized = true;
-      try{ recog.stop(); }catch(e){}
-      setListening(false);
-      showQaHint('인식됐어요. 확인 후 [추가]를 눌러 주세요.', 'ok');
-    }
-  };
-  recog.onerror = function(ev){
-    setListening(false);
-    voiceFinalized = true;   /* 오류 안내를 onend의 "인식됐어요" 힌트가 덮지 않게 */
-    var code = ev && ev.error;
-    if(code === 'not-allowed' || code === 'service-not-allowed'){
-      showQaHint('마이크 권한이 꺼져 있어요. 주소창의 자물쇠에서 마이크를 허용하거나, 입력칸에 키보드 🎤로 말해 주세요.', 'warn');
-    }else if(code === 'no-speech'){
-      showQaHint('아무 말도 들리지 않았어요. 다시 눌러 말해 주세요.', 'warn');
-    }else if(code === 'aborted'){
-      /* 사용자가 멈춘 경우, 안내 없음 */
-    }else{
-      showQaHint('음성 인식을 쓰지 못했어요. 입력칸에 직접 쓰거나 키보드 🎤를 써 주세요.', 'warn');
-    }
-  };
-  recog.onend = function(){
-    setListening(false);
-    var gotFinal = voiceFinalized;
-    /* 인식이 끝나도 자동 등록하지 않는다. 최종 결과 없이 끝났어도 입력칸에 남은 글만 알려 준다 */
-    if(voiceGotText && !voiceFinalized){
-      voiceFinalized = true;
-      showQaHint('인식됐어요. 확인 후 [추가]를 눌러 주세요.', 'ok');
-    }
-    /* 듣는 중에 [추가]/Enter를 눌러 미뤄 둔 제출이 있으면, 최종 문장으로 다시 판단한다.
-       마지막 말을 받지 못한 채 멉췄으면 중간 문장을 그대로 추가하지 않고 한 번 더 확인받는다 */
-    if(voiceSubmitPending){
-      voiceSubmitPending = false;
-      var pendingText = $('qaInput').value;
-      if(!pendingText || !String(pendingText).trim()){
-        showQaHint('아직 아무 말도 들리지 않았어요. 다시 눌러 말해 주세요.', 'warn');
-      }else if(gotFinal){
-        submitQuickAdd(pendingText);
-      }else{
-        showQaHint('마지막 말까지 다 듣지 못했어요. 입력칸의 문장을 확인하고 한 번 더 [추가]를 눌러 주세요.', 'warn');
-      }
-    }
-  };
-  try{
-    setListening(true);
-    recog.start();
-  }catch(e){
+  voiceStopRequested = false;
+  voiceSessionEnded = false;
+  voiceEngineAlive = false;
+  voiceFastRestarts = 0;
+  voiceCommittedFinal = '';
+  voiceInstanceBase = '';
+  voiceLastDisplay = '';
+  voiceLastWritten = '';
+  voiceUserEdited = false;
+  voiceClearRestart();
+  voiceHidePreview();
+  setListening(true);
+  if(!voiceStartEngine()){
     setListening(false);
     showQaHint('마이크를 시작하지 못했어요. 입력칸에 직접 쓰거나 키보드 🎤를 써 주세요.', 'warn');
   }
 }
-
 /* =====================================================================
    13. 토스트 · PWA
    ===================================================================== */
@@ -5694,6 +5962,11 @@ function bind(){
   $('qaInput').addEventListener('keydown', function(e){
     if(e.key === 'Enter'){ e.preventDefault(); submitQuickAdd(this.value); }
   });
+  /* 사용자가 입력칸을 직접 고치거나 지우면 음성 보호(덮어쓰기 방지)를 끄고 미리보기를 숨긴다 */
+  $('qaInput').addEventListener('input', function(){
+    if(listening) voiceUserEdited = true;
+    voiceHidePreview();
+  });
 
   /* PC 주간 시간표: 빈 시간 칸 클릭 → 그 날짜·시각으로 일정 추가 */
   $('monthGrid').addEventListener('click', function(e){
@@ -6070,10 +6343,13 @@ function init(){
   /* 설정이 있으면 조용히 한 번 동기화 */
   if(configured()) setTimeout(function(){ syncNow({ silent: true }); }, 900);
 
-  /* 다른 기기에서 바꾼 일정을 새로고침 없이 자동으로 받아옵니다 */
+  /* 다른 기기에서 바꾼 일정을 새로고침 없이 자동으로 받아옵니다.
+     화면이 숨겨지면(백그라운드 전환) 듣고 있던 마이크는 재시작 없이 즉시 놓는다 */
   document.addEventListener('visibilitychange', function(){
-    if(!document.hidden) scheduleSilentSync();
+    if(document.hidden) voiceStopForHidden();
+    else scheduleSilentSync();
   });
+  window.addEventListener('pagehide', function(){ voiceStopForHidden(); });
   window.addEventListener('focus', function(){
     scheduleSilentSync();
   });
@@ -6137,7 +6413,7 @@ if(document.readyState === 'loading'){
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js?v=3', { updateViaCache: 'none' }).catch(function () {});
+    navigator.serviceWorker.register('./sw.js?v=4', { updateViaCache: 'none' }).catch(function () {});
   });
 }
 })();
