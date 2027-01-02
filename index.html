@@ -5147,7 +5147,7 @@ function submitQuickAdd(rawText){
   }
   /* 25시·30시처럼 범위 밖 시각은 다른 시각으로 바꾸지 않고 저장 거부 + 안내 */
   if(p && p.invalidTime){
-    toast((p.invalidTimeWhy || '시각') + '은 시간으로 읽을 수 없어요 · 0~24시 사이로 말해 주세요');
+    toast('시간을 읽을 수 없어요: ' + (p.invalidTimeWhy || '시각') + ' · 0~24시 사이로 말해 주세요');
     return null;
   }
   if(!p.ok || (!p.start && !p.allDay && !p.title)){
