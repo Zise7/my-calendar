@@ -1,7 +1,7 @@
-/* 나만의 타임트리 캘린더 — 오프라인 서비스 워커 (v4)
+/* 나만의 타임트리 캘린더 — 오프라인 서비스 워커 (v5)
    HTML 문서·매니페스트(manifest.json)는 network-first(cache: 'no-store') + 오프라인 캐시 fallback,
    아이콘 등 정적 자산은 cache-first. Supabase 등 외부 origin 요청은 절대 가로채지 않는다. */
-var CACHE_NAME = 'my-calendar-v4';
+var CACHE_NAME = 'my-calendar-v5';
 var ASSETS = [
   './',
   './index.html',
