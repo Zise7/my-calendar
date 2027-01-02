@@ -1671,10 +1671,21 @@ function occursOn(ev, dateStr){
   }
   return false;
 }
-/* 같은 날 두 일정이 시간상 겹치는가 (종일 일정은 시간이 없으므로 안 겹침 · 15:00–16:00과 16:00–17:00은 안 겹침) */
+/* 두 일정이 시간상 겹치는가 (종일 일정은 시간이 없으므로 안 겹침 · 15:00–16:00과 16:00–17:00은 안 겹침)
+   자정을 넘는 일정(end < start, 예: 23:00~01:00)은 다음 날 end 시각까지 이어진 구간으로 보고,
+   날짜 차이(±1일 등)를 분 단위로 더해 비교한다 — 23:00~01:00과 23:30~23:59, 다음날 00:10~00:40 모두 겹침. */
 function scheduleOverlap(a, b){
   if(a.allDay || b.allDay) return false;
-  return mins(a.start) < mins(b.end) && mins(a.end) > mins(b.start);
+  var sa = mins(a.start), ea = mins(a.end);
+  if(ea < sa) ea += 24 * 60;
+  var sb = mins(b.start), eb = mins(b.end);
+  if(eb < sb) eb += 24 * 60;
+  var dayShift = 0;
+  if(isDateStr(a.date) && isDateStr(b.date)){
+    dayShift = Math.round((parseYMD(b.date).getTime() - parseYMD(a.date).getTime()) / 86400000);
+  }
+  sb += dayShift * 24 * 60; eb += dayShift * 24 * 60;
+  return sa < eb && ea > sb;
 }
 /* 새 일정(candidateEv)과 시간이 겹치는 기존 일정 회차를 날짜순으로 모은다.
    excludeIds: 수정 중인 자기 자신(반복 원본·override 포함)을 빼기 위한 id 목록
@@ -1691,24 +1702,31 @@ function findScheduleConflicts(candidateEv, excludeIds){
     return false;
   }
   function checkDate(d){
-    for(var j = 0; j < state.events.length; j++){
-      var e = state.events[j];
-      if(e.deleted || isExcluded(e)) continue;
-      if(e.recurrenceId){
-        var owner = findEvent(e.recurrenceId);
-        if(owner && owner.deleted) continue;   /* 원본 반복이 지워진 override는 화면에도 안 보임 */
+    /* 후보 날짜 기준 시각 객체 — 반복 후보는 회차 날짜 d에서 비교한다 */
+    var candAt = { date: d, start: candidateEv.start, end: candidateEv.end, allDay: !!candidateEv.allDay };
+    /* 자정 넘김은 전날 일정이 이 날짜로 이어지거나 이 날짜 일정이 다음 날로 이어질 수 있어 ±1일 회차도 확인 */
+    for(var off = -1; off <= 1; off++){
+      var dd = off === 0 ? d : addDaysStr(d, off);
+      for(var j = 0; j < state.events.length; j++){
+        var e = state.events[j];
+        if(e.deleted || isExcluded(e)) continue;
+        if(e.recurrenceId){
+          var owner = findEvent(e.recurrenceId);
+          if(owner && owner.deleted) continue;   /* 원본 반복이 지워진 override는 화면에도 안 보임 */
+        }
+        if(!occursOn(e, dd)) continue;
+        var occAt = { date: dd, start: e.start, end: e.end, allDay: !!e.allDay };
+        if(!scheduleOverlap(candAt, occAt)) continue;
+        list.push({
+          date: dd,
+          weekday: DOW[parseYMD(dd).getDay()],
+          id: e.id,
+          title: e.title,
+          start: e.start,
+          end: e.end,
+          allDay: !!e.allDay
+        });
       }
-      if(!occursOn(e, d)) continue;
-      if(!scheduleOverlap(candidateEv, e)) continue;
-      list.push({
-        date: d,
-        weekday: DOW[parseYMD(d).getDay()],
-        id: e.id,
-        title: e.title,
-        start: e.start,
-        end: e.end,
-        allDay: !!e.allDay
-      });
     }
   }
   if(!candidateEv.recurrence){
@@ -3952,19 +3970,23 @@ function importJSON(file){
       if(!arr) throw new Error('형식이 달라요');
       var map = {};
       state.events.forEach(function(e){ map[e.id] = e; });
-      var added = 0;
+      var touched = {};
       arr.forEach(function(raw){
+        if(!raw || typeof raw !== 'object') return;
         var e = normalizeEvent(raw);
         if(!e) return;
+        /* updatedAt이 없는 항목은 지금 시각이 아니라 가장 오래된 값으로 비교 — 같은 id의 기존 최신 일정을 덮어쓰지 않게.
+           (새 id면 그대로 추가된다) */
+        if(!(raw.updatedAt != null && isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0)) e.updatedAt = 1;
         var cur = map[e.id];
-        if(!cur || Number(e.updatedAt) >= Number(cur.updatedAt)){ map[e.id] = e; added++; }
+        if(!cur || Number(e.updatedAt) >= Number(cur.updatedAt)){ map[e.id] = e; touched[e.id] = 1; }
       });
       var importSnap = captureUndoSnapshot();
       state.events = Object.keys(map).map(function(k){ return map[k]; });
       if(!saveEventsOrRevert(importSnap)){ toast('저장 공간이 부족해 가져오지 못했어요'); return; }
       state.lastScrollSel = null;
       renderAll();
-      toast(added + '개 일정을 가져왔어요');
+      toast(Object.keys(touched).length + '개 일정을 가져왔어요');
       autoSync();
     }catch(err){
       toast('가져오지 못했어요: ' + (err && err.message ? err.message : '파일을 확인해 주세요'));
@@ -3980,7 +4002,8 @@ function importJSON(file){
 function koHour(h, period){
   h = Math.round(Number(h));
   if(!(h >= 0)) return 9;
-  h = ((h % 24) + 24) % 24;
+  if(h > 24) return NaN;          /* 범위 밖 시각은 24로 나눠 순환시키지 않는다(25시→13시 같은 오해석 방지) */
+  if(h === 24) h = 0;             /* 24시는 자정(00시) */
   if(period === '오전' || period === '아침') return h === 12 ? 0 : h;
   if(period === '오후') return (h % 12) + 12;
   if(period === '점심') return h === 12 ? 12 : (h < 6 ? h + 12 : h);
@@ -4171,7 +4194,7 @@ function parseQuickAdd(input, baseDateStr){
     ok: false, date: base, start: '', end: '', allDay: false,
     title: '', autoTitle: false, usedDate: false, usedTime: false,
     recurrence: null, usedRecurrence: false, color: '', durationMins: 0,
-    invalidDate: '', invalidDateWhy: ''
+    invalidDate: '', invalidDateWhy: '', invalidTime: false, invalidTimeWhy: ''
   };
   if(!text) return out;
 
@@ -4192,6 +4215,13 @@ function parseQuickAdd(input, baseDateStr){
   }
   var now = new Date();
   var todayStr = ymd(now);
+  /* 시(時) 토큰이 시각 범위 안인지 — 오전/오후가 있으면 0~12시, 없으면 0~24시(24시만 자정) */
+  function qaHourOutOfRange(hRaw, period){
+    var hv = Math.round(Number(hRaw));
+    if(!isFinite(hv)) return true;
+    if(period) return !(hv >= 0 && hv <= 12);
+    return !(hv >= 0 && hv <= 24);
+  }
   /* 실제 달력에 있는 날짜인지 확인 — 2월 29일(평년) 같은 날짜가 3월 1일로 밀리지 않게 */
   function validYMD(y, m, d){
     if(!(y >= 1900 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
@@ -4284,6 +4314,10 @@ function parseQuickAdd(input, baseDateStr){
           if(candD && ymd(candD) >= base){ c2 = candD; break; }
         }
         if(c2){ out.date = ymd(c2); out.usedDate = true; }
+      } else {
+        /* 날짜가 없는 “32일”·“0일” — 조용히 오늘로 떨어뜨리지 않고 거절 안내를 위해 기록 */
+        out.invalidDate = mday[0].replace(/\s*(?:부터|에서|에|으로|로)\s*$/, '').trim();
+        out.invalidDateWhy = dnum + '일';
       }
       rest = rest.replace(mday[0], ' ');
     }
@@ -4338,16 +4372,24 @@ function parseQuickAdd(input, baseDateStr){
   if(mRange){
     var ap1 = mRange[1] || mRange[4] || '';
     var ap2 = mRange[4] || mRange[1] || '';
-    var t1m = koHour(mRange[2], ap1) * 60 + koMinutes(mRange[3]);
-    var t2m = koHour(mRange[5], ap2) * 60 + koMinutes(mRange[6]);
-    while(t2m <= t1m) t2m += 12 * 60;
-    out.start = hhmm(t1m % (24 * 60));
-    out.end = hhmm(t2m % (24 * 60));
-    out.usedTime = true;
-    usedRange = true;
-    rest = rest.replace(mRange[0], ' ');
+    var badH = qaHourOutOfRange(mRange[2], mRange[1]) ? mRange[2] : (qaHourOutOfRange(mRange[5], mRange[4]) ? mRange[5] : null);
+    if(badH != null){
+      /* 25시~30시 같은 범위 밖 시각 — 24로 나눠 다른 시각으로 바꾸지 않고 거절 */
+      out.invalidTime = true;
+      out.invalidTimeWhy = badH + '시';
+      rest = rest.replace(mRange[0], ' ');
+    } else {
+      var t1m = koHour(mRange[2], ap1) * 60 + koMinutes(mRange[3]);
+      var t2m = koHour(mRange[5], ap2) * 60 + koMinutes(mRange[6]);
+      while(t2m <= t1m) t2m += 12 * 60;
+      out.start = hhmm(t1m % (24 * 60));
+      out.end = hhmm(t2m % (24 * 60));
+      out.usedTime = true;
+      usedRange = true;
+      rest = rest.replace(mRange[0], ' ');
+    }
   }
-  if(!out.usedTime){
+  if(!out.usedTime && !out.invalidTime){
     var mhm = rest.match(/(\d{1,2}):(\d{2})(?:\s*(?:으로|로)(?=\s|$))?/);
     if(mhm){
       var h1 = Number(mhm[1]), mi1 = Number(mhm[2]);
@@ -4356,16 +4398,33 @@ function parseQuickAdd(input, baseDateStr){
         out.end = addHour(out.start);
         out.usedTime = true;
         rest = rest.replace(mhm[0], ' ');
+      } else if(h1 === 24 && mi1 === 0){
+        /* 24:00은 24시와 같이 자정(00:00)으로 해석 */
+        out.start = '00:00';
+        out.end = addHour(out.start);
+        out.usedTime = true;
+        rest = rest.replace(mhm[0], ' ');
+      } else {
+        /* 24:30·25:00·99:99처럼 범위 밖 콜론 시각 — 거절 안내 */
+        out.invalidTime = true;
+        out.invalidTimeWhy = mhm[1] + ':' + mhm[2];
+        rest = rest.replace(mhm[0], ' ');
       }
     }
   }
-  if(!out.usedTime){
+  if(!out.usedTime && !out.invalidTime){
     var ms = rest.match(/(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*시(?!\s*간)\s*(반|\d{1,2}\s*분)?(?:\s*(?:으로|로)(?=\s|$))?/);
     if(ms){
-      out.start = hhmm(koHour(ms[2], ms[1] || '') * 60 + koMinutes(ms[3]));
-      out.end = addHour(out.start);
-      out.usedTime = true;
-      rest = rest.replace(ms[0], ' ');
+      if(qaHourOutOfRange(ms[2], ms[1])){
+        out.invalidTime = true;
+        out.invalidTimeWhy = ms[2] + '시';
+        rest = rest.replace(ms[0], ' ');
+      } else {
+        out.start = hhmm(koHour(ms[2], ms[1] || '') * 60 + koMinutes(ms[3]));
+        out.end = addHour(out.start);
+        out.usedTime = true;
+        rest = rest.replace(ms[0], ' ');
+      }
     }
   }
   /* 끝에 말한 길이(예: “40분”, “1시간 반”)만큼 끝 시각을 정한다 — 시작~끝을 직접 말한 경우는 그대로 둔다 */
@@ -5084,6 +5143,11 @@ function submitQuickAdd(rawText){
   /* 달력에 없는 날짜(평년 2월 29일·4월 31일 등)를 말하면 오늘로 조용히 넣지 않고 거절 안내 */
   if(p && p.invalidDate){
     toast((p.invalidDateWhy || p.invalidDate) + '은 달력에 없어요 · 날짜를 확인해 주세요');
+    return null;
+  }
+  /* 25시·30시처럼 범위 밖 시각은 다른 시각으로 바꾸지 않고 저장 거부 + 안내 */
+  if(p && p.invalidTime){
+    toast((p.invalidTimeWhy || '시각') + '은 시간으로 읽을 수 없어요 · 0~24시 사이로 말해 주세요');
     return null;
   }
   if(!p.ok || (!p.start && !p.allDay && !p.title)){
@@ -6608,7 +6672,7 @@ if(document.readyState === 'loading'){
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js?v=6', { updateViaCache: 'none' }).catch(function () {});
+    navigator.serviceWorker.register('./sw.js?v=7', { updateViaCache: 'none' }).catch(function () {});
   });
 }
 })();
